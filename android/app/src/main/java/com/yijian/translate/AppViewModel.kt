@@ -256,10 +256,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun retry() { if (!busy) lastRequest?.let(::perform) }
     fun cancel() {
-        val partial = data.records.find { it.id == activeRecordId && it.analysisState == "pending" }
+        val partial = data.records.find { it.id == activeRecordId && it.analysisState in listOf("pending", "streaming") }
         requestGeneration++; translationJob?.cancel(); busy = false; activeRecordId = null
-        if (partial != null) persist(data.copy(records = data.records.map { if (it.id == partial.id) it.copy(analysisState = "cancelled", analysisError = "已停止补充解析，译文已保留。") else it }))
-        notice = if (partial != null) "已停止补充解析，译文已保留" else "已取消，输入内容已保留"
+        if (partial != null) persist(data.copy(records = data.records.map { if (it.id == partial.id) it.copy(analysisState = "cancelled", analysisError = "已停止补充解析，已收到的译文和额外内容已保留。") else it }))
+        notice = if (partial != null) "已停止补充解析，已收到的内容已保留" else "已取消，输入内容已保留"
     }
     private fun perform(snapshot: RequestSnapshot) {
         val generation = ++requestGeneration

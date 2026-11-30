@@ -90,16 +90,17 @@ private fun structured(text: String): Pair<JSONObject, Boolean>? {
     return runCatching { JSONObject(repaired) }.getOrNull()?.let { it to true }
 }
 
-private fun unwrap(value: JSONObject): JSONObject {
+private fun unwrap(value: JSONObject, allowEmptyTranslation: Boolean = false): JSONObject {
     if (value.alias("translation", "translated_text", "translatedText", "译文", "翻译结果") != null) return value
     for (name in listOf("result", "data", "output", "response")) value.alias(name).asObject()?.let {
-        val nested = unwrap(it)
-        if (nested.alias("translation", "translated_text", "译文", "翻译结果") != null) return nested
+        val nested = unwrap(it, allowEmptyTranslation)
+        if (nested.alias("translation", "translated_text", "译文", "翻译结果") != null ||
+            (allowEmptyTranslation && nested.alias("learning", "source_reading", "target_reading", "evaluation", "suggestions", "derived_info") != null)) return nested
     }
     return value
 }
 
-fun parseModelContent(content: String): Translation {
+fun parseModelContent(content: String, allowEmptyTranslation: Boolean = false): Translation {
     val pair = structured(content)
     if (pair == null) {
         // Complete translation strings survive even when later fields contain malformed JSON.
@@ -110,10 +111,10 @@ fun parseModelContent(content: String): Translation {
         val plain = content.trim().replace(Regex("^```(?:\\w+)?\\s*|\\s*```$"), "").trim()
         return Translation(plain, warning = "模型返回了纯文本译文，未提供结构化解析。")
     }
-    val json = unwrap(pair.first)
+    val json = unwrap(pair.first, allowEmptyTranslation)
     val raw = json.alias("translation", "translated_text", "译文", "翻译结果")
     val translated = if (raw is JSONObject) raw.text("text", "translation", "content", "译文") else displayValue(raw)
-    if (translated.isBlank()) throw IllegalStateException("模型回复缺少翻译结果，请重试或调整模型")
+    if (translated.isBlank() && !allowEmptyTranslation) throw IllegalStateException("模型回复缺少翻译结果，请重试或调整模型")
     if (translated.trim().startsWith("{") && translated.contains("\"translation\"")) return parseModelContent(translated)
     val learningJson = json.alias("learning", "learning_info", "语言解析").asObject() ?: JSONObject()
     val learning = runCatching { LearningInfo.from(learningJson) }

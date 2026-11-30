@@ -113,44 +113,44 @@ import kotlinx.coroutines.launch
                 val result = record.result
                 val learning = result.learning
                 val extras = request.preset.extras
+                val receiving = record.analysisState in listOf("pending", "streaming")
                 if (record.analysisState != "complete") item(key = "analysis-progress") {
                     Surface(color = Ink.Pale.copy(alpha = .8f), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().testTag("analysisProgress")) {
                         Row(Modifier.padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (record.analysisState == "pending") CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            Column(Modifier.padding(start = if (record.analysisState == "pending") 12.dp else 0.dp)) {
-                                Text(if (record.analysisState == "pending") "译文已就绪，正在补充所选的额外内容…" else "译文已保留", color = Ink.Blue, fontSize = 12.sp)
+                            if (receiving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Column(Modifier.padding(start = if (receiving) 12.dp else 0.dp)) {
+                                Text(when (record.analysisState) { "pending" -> "译文已就绪，正在等待额外内容…"; "streaming" -> "正在逐段接收额外内容，已收到的内容可直接阅读。"; else -> "已收到的内容已保留" }, color = Ink.Blue, fontSize = 12.sp)
                                 if (record.analysisError.isNotBlank()) Text(record.analysisError, color = Ink.Muted, fontSize = 11.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 6.dp))
-                                if (record.analysisState != "pending") Text("可点击上方“重新翻译”补充完整结果。", color = Ink.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                                if (!receiving) Text("可点击上方“重新翻译”补充完整结果。", color = Ink.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                             }
                         }
                     }
                 }
-                if (record.analysisState == "complete") {
-                    if (extras.includes(ExtraSection.READINGS)) item(key = "readings") {
+                val sourceReading = result.sourceReading.let { if (it.hasContent) it else Reading(learning.sourceLanguage, learning.pronunciation) }
+                if (extras.includes(ExtraSection.READINGS) && (record.analysisState == "complete" || sourceReading.hasContent || result.targetReading.hasContent)) item(key = "readings") {
                         Column(Modifier.testTag("readingsSection")) {
                             DetailHeading("注音与读音", "speaker")
                             Surface(color = Ink.Card, shape = RoundedCornerShape(24.dp)) {
                                 Column(Modifier.fillMaxWidth().padding(start = 19.dp, end = 19.dp, bottom = 19.dp, top = 5.dp)) {
-                                    ReadingBlock("原文", result.sourceReading.let { if (it.hasContent) it else Reading(learning.sourceLanguage, learning.pronunciation) }, result.recognized.ifBlank { request.source }, learning.sourceLanguage, speech)
-                                    HorizontalDivider(color = Ink.Line, modifier = Modifier.padding(top = 14.dp, bottom = 5.dp))
-                                    ReadingBlock("译文", result.targetReading, result.text, request.preset.target, speech)
+                                    if (sourceReading.hasContent || record.analysisState == "complete") ReadingBlock("原文", sourceReading, result.recognized.ifBlank { request.source }, learning.sourceLanguage, speech)
+                                    if ((sourceReading.hasContent && result.targetReading.hasContent) || record.analysisState == "complete") HorizontalDivider(color = Ink.Line, modifier = Modifier.padding(top = 14.dp, bottom = 5.dp))
+                                    if (result.targetReading.hasContent || record.analysisState == "complete") ReadingBlock("译文", result.targetReading, result.text, request.preset.target, speech)
                                     if (speech.speaking) TextButton(onClick = speech::stop) { Text("停止朗读", fontSize = 11.sp) }
                                 }
                             }
                         }
                     }
-                    if (extras.includes(ExtraSection.CORRECTIONS) && learning.showCorrections) item { CorrectionSection(learning) }
-                    if (extras.includes(ExtraSection.VOCABULARY) && learning.vocabulary.isNotEmpty()) item {
+                    if (extras.includes(ExtraSection.CORRECTIONS) && learning.showCorrections) item(key = "corrections") { CorrectionSection(learning) }
+                    if (extras.includes(ExtraSection.VOCABULARY) && learning.vocabulary.isNotEmpty()) item(key = "vocabulary") {
                         Column {
                             DetailHeading(if (learning.direction == "zh_to_foreign") "一个意思，多种表达" else "词汇与用法", "book")
                             learning.vocabulary.forEach { word -> VocabularyCard(word) }
                         }
                     }
-                    if (extras.includes(ExtraSection.USAGE) && learning.usage.isNotBlank()) item { LearningSection("搭配与语法", "note", learning.usage) }
-                    if (extras.includes(ExtraSection.BACKGROUND) && result.info.isNotBlank()) item { LearningSection("补充说明", "book", result.info) }
-                    if (extras.includes(ExtraSection.EVALUATION) && result.evaluation.isNotBlank()) item { LearningSection("表达评价", "note", result.evaluation) }
-                    if (extras.includes(ExtraSection.SUGGESTIONS) && result.suggestions.isNotBlank()) item { LearningSection("表达建议", "spark", result.suggestions) }
-                }
+                    if (extras.includes(ExtraSection.USAGE) && learning.usage.isNotBlank()) item(key = "usage") { LearningSection("搭配与语法", "note", learning.usage) }
+                    if (extras.includes(ExtraSection.BACKGROUND) && result.info.isNotBlank()) item(key = "background") { LearningSection("补充说明", "book", result.info) }
+                    if (extras.includes(ExtraSection.EVALUATION) && result.evaluation.isNotBlank()) item(key = "evaluation") { LearningSection("表达评价", "note", result.evaluation) }
+                    if (extras.includes(ExtraSection.SUGGESTIONS) && result.suggestions.isNotBlank()) item(key = "suggestions") { LearningSection("表达建议", "spark", result.suggestions) }
                 if (result.warning.isNotBlank()) item { Text(result.warning, color = Ink.Muted, fontSize = 10.sp, lineHeight = 18.sp, modifier = Modifier.padding(horizontal = 5.dp)) }
                 item { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("${record.request.history.size} 条上下文 · 保存在本机", fontSize = 10.sp, color = Ink.Muted, modifier = Modifier.weight(1f).padding(horizontal = 5.dp))

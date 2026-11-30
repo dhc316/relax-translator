@@ -48,6 +48,79 @@ class AppJourneyTest {
     }
     @After fun finish() { scenario?.close() }
 
+    @Test fun streamedExtrasAppearBeforeCompletionAndSurviveCancelAndRelaunch() {
+        val server = MockWebServer().apply { start(InetAddress.getByName("127.0.0.1"), 0) }
+        fun frame(value: String) = "data: " + JSONObject().put("choices", JSONArray().put(JSONObject().put("delta", JSONObject().put("content", value)))).toString() + "\n\n"
+        val prefix = frame("{\"translation\":\"流式译文\",\"source_reading\":{\"language\":\"en\",\"phonetic\":\"həˈləʊ\"},\"evaluation\":\"这部分已经完整收到\",")
+        try {
+            server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+                override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+                    val body = JSONObject(request.body.clone().readUtf8())
+                    return if (body.getBoolean("stream")) MockResponse().setHeader("Content-Type", "text/event-stream")
+                        .setBody(prefix + ": heartbeat ${"x".repeat(24000)}\n\n" + frame("\"suggestions\":\"最后一部分\"}") + "data: [DONE]\n\n")
+                        .throttleBody(prefix.toByteArray(Charsets.UTF_8).size.toLong(), 2, TimeUnit.SECONDS)
+                    else MockResponse().setBody(JSONObject().put("choices", JSONArray().put(JSONObject().put("message", JSONObject().put("content", "快速译文")))).toString())
+                }
+            }
+            val model = ModelConfig("sse", "流式测试", "http://127.0.0.1:${server.port}/v1", "test", reasoningEffort = "low", reasoningProtocol = "deepseek")
+            val preset = Preset("streaming", modelId = model.id, extraContent = ExtraContent(sections = setOf(ExtraSection.READINGS, ExtraSection.EVALUATION, ExtraSection.SUGGESTIONS)))
+            launch(AppData(presets = listOf(preset), models = listOf(ModelConfig.demo, model), selectedPreset = preset.id, draft = "Hello"))
+            compose.onNodeWithContentDescription("开始翻译").performClick()
+            compose.waitUntil(15000) { AppStore(context).load().records.any { it.result.evaluation == "这部分已经完整收到" } }
+            scenario!!.onActivity { assertTrue(androidx.lifecycle.ViewModelProvider(it)[AppViewModel::class.java].busy) }
+            compose.onNodeWithTag("detailScroll").performScrollToNode(hasText("这部分已经完整收到"))
+            compose.onNodeWithText("这部分已经完整收到").assertIsDisplayed()
+            compose.onNodeWithText("最后一部分").assertDoesNotExist()
+            screenshot("v12-live-streamed-section")
+            compose.onNodeWithTag("detailScroll").performScrollToIndex(0)
+            compose.onNodeWithText("取消").performClick()
+            compose.waitUntil(10000) { AppStore(context).load().records.single().analysisState == "cancelled" }
+            assertEquals("这部分已经完整收到", AppStore(context).load().records.single().result.evaluation)
+            assertTrue(AppStore(context).load().records.single().result.suggestions.isBlank())
+            val requests = listOf(server.takeRequest(1, TimeUnit.SECONDS)!!, server.takeRequest(1, TimeUnit.SECONDS)!!)
+            requests.forEach { val body = JSONObject(it.body.readUtf8()); assertEquals("low", body.getString("reasoning_effort")); assertEquals("enabled", body.getJSONObject("thinking").getString("type")) }
+            scenario!!.close(); scenario = ActivityScenario.launch(MainActivity::class.java)
+            compose.waitUntil(15000) { runCatching { compose.onAllNodesWithText("流式译文").fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false) }
+            compose.onNodeWithText("流式译文").performClick()
+            compose.onNodeWithTag("detailScroll").performScrollToNode(hasText("这部分已经完整收到"))
+            compose.onNodeWithText("这部分已经完整收到").assertIsDisplayed()
+            assertEquals(2, server.requestCount)
+        } finally { server.shutdown() }
+    }
+
+    @Test fun modelEditorPersistsReasoningLevelsAndStreamingPreferences() {
+        val model = ModelConfig("preferences", "参数配置测试", "https://example.com/v1", "test")
+        val preset = Preset("parameters", modelId = model.id)
+        launch(AppData(presets = listOf(preset), selectedPreset = preset.id, models = listOf(ModelConfig.demo, model)))
+        compose.onNodeWithContentDescription("打开菜单").performClick()
+        compose.onNodeWithContentDescription("打开设置").performClick()
+        compose.onNodeWithText("参数配置测试").performClick()
+        compose.onNodeWithTag("toggle-流式额外内容").performScrollTo().performClick().assertIsOff()
+        compose.onNodeWithText("DeepSeek").performScrollTo().performClick()
+        compose.onNodeWithText("低").performScrollTo().performClick()
+        screenshot("v12-reasoning-settings")
+        compose.onNodeWithText("保存模型").performClick()
+        compose.waitUntil(10000) { AppStore(context).load().models.any { it.id == model.id && it.reasoningEffort == "low" && !it.streamExtras } }
+        assertEquals("deepseek", AppStore(context).load().models.first { it.id == model.id }.reasoningProtocol)
+        compose.onNodeWithText("参数配置测试").performClick()
+        compose.onNodeWithTag("toggle-流式额外内容").performScrollTo().assertIsOff()
+        compose.onNodeWithText("接口默认").performScrollTo().performClick()
+        compose.onNodeWithTag("toggle-流式额外内容").performScrollTo().performClick()
+        compose.onNodeWithText("保存模型").performClick()
+        compose.waitUntil(10000) { AppStore(context).load().models.any { it.id == model.id && it.reasoningEffort.isBlank() && it.streamExtras } }
+    }
+
+    @Test fun incrementalJsonUsesOnlyCompleteFieldsOnTheAndroidJsonRuntime() {
+        val parser = StreamingJson()
+        val a = parser.append("{\"translation\":\"日语テスト😀\",\"learning\":{\"vocabulary\":[{\"source_term\":\"适合\",\"choices\":[{\"term\":\"fit\",\"usage\":\"含 {括号} 与 \\\"引号\\\"\"}]")!!
+        assertTrue(a.learning.vocabulary.isEmpty())
+        val b = parser.append("}],\"usage_notes\":\"正在")!!
+        assertEquals("fit", b.learning.vocabulary.single().choices.single().term)
+        assertTrue(b.learning.usage.isBlank())
+        assertEquals("正在补充", parser.append("补充\"}}")!!.learning.usage)
+        assertTrue(parser.complete)
+    }
+
     @Test fun extraContentMenuAutosavesPerPresetAndFitsBesideLanguageAndContext() {
         val first = Preset("extras-a", context = ContextPolicy(true, "both", 100, 10080))
         val second = Preset("extras-b", extraContent = ExtraContent(false, setOf(ExtraSection.SUGGESTIONS)))

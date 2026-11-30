@@ -62,15 +62,19 @@ data class Preset(
 
 data class ModelConfig(
     val id: String = newId(), val name: String = "", val endpoint: String = "", val model: String = "",
-    val vision: Boolean = false, val jsonMode: Boolean = false, val modernTokens: Boolean = false, val maxTokens: Int = 8192
+    val vision: Boolean = false, val jsonMode: Boolean = false, val modernTokens: Boolean = false, val maxTokens: Int = 8192,
+    val streamExtras: Boolean = true, val reasoningEffort: String = "", val reasoningProtocol: String = "standard"
 ) {
     val isDemo get() = id == "demo"
     fun json() = JSONObject().put("id", id).put("name", name).put("endpoint", endpoint).put("model", model)
         .put("vision", vision).put("jsonMode", jsonMode).put("modernTokens", modernTokens).put("maxTokens", maxTokens)
+        .put("streamExtras", streamExtras).put("reasoningEffort", reasoningEffort).put("reasoningProtocol", reasoningProtocol)
     companion object {
         val demo = ModelConfig("demo", "本地演示", "", "demo", true)
         fun from(j: JSONObject) = ModelConfig(j.optString("id", newId()), j.optString("name"), j.optString("endpoint"),
-            j.optString("model"), j.optBoolean("vision"), j.optBoolean("jsonMode"), j.optBoolean("modernTokens"), j.optInt("maxTokens", 8192).coerceIn(256, 16384))
+            j.optString("model"), j.optBoolean("vision"), j.optBoolean("jsonMode"), j.optBoolean("modernTokens"), j.optInt("maxTokens", 8192).coerceIn(256, 16384),
+            j.optBoolean("streamExtras", true), j.optString("reasoningEffort").takeIf { it in reasoningLevels }.orEmpty(),
+            j.optString("reasoningProtocol", "standard").takeIf { it == "deepseek" } ?: "standard")
     }
 }
 
@@ -121,8 +125,8 @@ data class Record(val id: String = newId(), val request: RequestSnapshot, val re
             val savedState = j.optString("analysisState", "complete")
             // A saved quick result survives process death, but no old network job survives it.
             return Record(j.getString("id"), RequestSnapshot.from(j.getJSONObject("request")), Translation.from(j.getJSONObject("result")), j.optLong("elapsedMs"),
-                if (savedState == "pending") "interrupted" else savedState,
-                if (savedState == "pending") "上次补充解析已中断，译文已保留。" else j.optString("analysisError"), j.optLong("firstResultMs", j.optLong("elapsedMs")))
+                if (savedState in listOf("pending", "streaming")) "interrupted" else savedState,
+                if (savedState in listOf("pending", "streaming")) "上次接收已中断，已收到的译文和额外内容已保留。" else j.optString("analysisError"), j.optLong("firstResultMs", j.optLong("elapsedMs")))
         }
     }
 }
@@ -192,7 +196,7 @@ fun endpointUrl(value: String): String {
     return if (base.endsWith("/chat/completions")) base else "$base/chat/completions"
 }
 
-fun requestBody(snapshot: RequestSnapshot, imageDataUrl: String? = null, translationOnly: Boolean = false): JSONObject {
+fun requestBody(snapshot: RequestSnapshot, imageDataUrl: String? = null, translationOnly: Boolean = false, stream: Boolean = false): JSONObject {
     val preset = snapshot.preset
     val system = if (translationOnly || !preset.extras.requestsAny) """
         你是一位准确、自然且重视语境的翻译助手。目标语言：${languageName(preset.target)}（${preset.target}）。
@@ -222,7 +226,7 @@ fun requestBody(snapshot: RequestSnapshot, imageDataUrl: String? = null, transla
         current.put("content", parts)
     } else current.put("content", snapshot.source)
     messages.put(current)
-    val body = JSONObject().put("model", snapshot.model.model).put("messages", messages).put("stream", false)
+    val body = JSONObject().put("model", snapshot.model.model).put("messages", messages).put("stream", stream).applyReasoning(snapshot.model)
         .put(if (snapshot.model.modernTokens) "max_completion_tokens" else "max_tokens", snapshot.model.maxTokens)
     if (snapshot.model.jsonMode) body.put("response_format", JSONObject().put("type", "json_object"))
     return body

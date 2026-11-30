@@ -1,11 +1,11 @@
 {
-  "version": "1.1.0",
-  "versionCode": 10,
-  "apkSha256": "1b5b8ec0ff94035d6343c3938d4655b3bca7fd40d2d93ae6eb60faf86dbc8203",
+  "version": "1.2.0",
+  "versionCode": 11,
+  "apkSha256": "4dc986da0660fa22efddc923782b248f5754cbd9d580a17ea073b98813061458",
   "android": "11",
   "passed": true,
   "upgrade": {
-    "from": "1.0.0",
+    "from": "1.1.0",
     "originalTranslation": "能给我一点时间吗？我想把这件事做好。",
     "preset_and_history_preserved": true
   },
@@ -17,6 +17,7 @@
     "upgrade preserved preset and original translation",
     "detail readings retained and no false correction section",
     "extra content switch works on signed release",
-    "translation-only retranslation has no unrequested readings"
+    "translation-only retranslation has no unrequested readings",
+    "reasoning levels and streaming setting rendered in signed release"
   ]
 }

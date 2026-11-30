@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -118,6 +119,7 @@ import androidx.compose.ui.window.DialogProperties
         confirmButton = { TextButton(onClick = confirm) { Text("确认删除") } }, dismissButton = { TextButton(onClick = dismiss) { Text("取消") } })
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable fun ModelEditor(vm: AppViewModel, original: ModelConfig?, dismiss: () -> Unit) {
     val initial = remember { original ?: ModelConfig() }
     var name by remember { mutableStateOf(initial.name) }
@@ -128,10 +130,14 @@ import androidx.compose.ui.window.DialogProperties
     var vision by remember { mutableStateOf(initial.vision) }
     var json by remember { mutableStateOf(initial.jsonMode) }
     var modern by remember { mutableStateOf(initial.modernTokens) }
+    var streaming by remember { mutableStateOf(initial.streamExtras) }
+    var reasoning by remember { mutableStateOf(initial.reasoningEffort) }
+    var reasoningProtocol by remember { mutableStateOf(initial.reasoningProtocol) }
     var maxTokens by remember { mutableStateOf(initial.maxTokens.toString()) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(initial.id) { vm.clearModelTest() }
-    fun candidate() = initial.copy(name = name.trim(), endpoint = endpoint.trim(), model = modelId.trim(), vision = vision, jsonMode = json, modernTokens = modern, maxTokens = maxTokens.toIntOrNull()?.coerceIn(256, 16384) ?: 4096)
+    fun candidate() = initial.copy(name = name.trim(), endpoint = endpoint.trim(), model = modelId.trim(), vision = vision, jsonMode = json, modernTokens = modern, maxTokens = maxTokens.toIntOrNull()?.coerceIn(256, 16384) ?: 4096,
+        streamExtras = streaming, reasoningEffort = reasoning, reasoningProtocol = reasoningProtocol)
     Dialog(onDismissRequest = { if (!vm.testingModel) dismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxWidth().padding(18.dp).heightIn(max = (LocalConfiguration.current.screenHeightDp * .89f).dp), shape = RoundedCornerShape(30.dp), color = Color(0xFFFCFCFF)) {
             Column(Modifier.padding(22.dp).imePadding()) {
@@ -156,6 +162,21 @@ import androidx.compose.ui.window.DialogProperties
                         textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp), modifier = Modifier.fillMaxWidth(),
                         trailingIcon = { TextButton(onClick = { showKey = !showKey }) { Text(if (showKey) "隐藏" else "显示", fontSize = 10.sp) } })
                     Text("密钥加密保存在本机。内容只会发送到你配置的接口。", fontSize = 10.sp, lineHeight = 17.sp, color = Ink.Muted, modifier = Modifier.padding(top = 8.dp, bottom = 10.dp))
+                    CompactToggle("流式额外内容", "完整字段和词汇项收到后立即显示", streaming) { streaming = it }
+                    Text("思考等级", fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 14.dp, bottom = 7.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Pill("通用接口", reasoningProtocol == "standard") { reasoningProtocol = "standard" }
+                        Pill("DeepSeek", reasoningProtocol == "deepseek") {
+                            reasoningProtocol = "deepseek"
+                            reasoning = when (reasoning) { "minimal" -> "low"; "medium", "xhigh" -> "high"; else -> reasoning }
+                        }
+                    }
+                    FlowRow(Modifier.padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        reasoningLevels.filterKeys { reasoningProtocol != "deepseek" || it in listOf("", "none", "low", "high", "max") }.forEach { (level, title) ->
+                            Pill(title, reasoning == level) { reasoning = level }
+                        }
+                    }
+                    Text("接口默认不附加思考参数。低等级通常更快；可用等级取决于模型。此设置同时用于译文与额外内容请求。", fontSize = 10.sp, lineHeight = 17.sp, color = Ink.Muted, modifier = Modifier.padding(top = 8.dp, bottom = 11.dp))
                     CompactToggle("支持图片输入", "按模型实际能力开启", vision) { vision = it }
                     CompactToggle("JSON 模式", "接口支持 response_format 时开启", json) { json = it }
                     CompactToggle("使用新式长度参数", "发送 max_completion_tokens", modern) { modern = it }
@@ -183,6 +204,6 @@ import androidx.compose.ui.window.DialogProperties
 @Composable fun CompactToggle(title: String, subtitle: String, value: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Text(title, fontSize = 12.sp); Text(subtitle, fontSize = 10.sp, color = Ink.Muted, modifier = Modifier.padding(top = 3.dp)) }
-        Switch(value, onChange, modifier = Modifier.height(33.dp))
+        Switch(value, onChange, modifier = Modifier.testTag("toggle-$title").height(33.dp))
     }
 }

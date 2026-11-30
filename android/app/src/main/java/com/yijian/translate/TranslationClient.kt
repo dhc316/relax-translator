@@ -1,6 +1,10 @@
 package com.yijian.translate
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
@@ -18,52 +22,92 @@ import kotlin.coroutines.resumeWithException
 class TranslationClient(private val client: OkHttpClient = OkHttpClient.Builder()
     .connectTimeout(20, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).callTimeout(150, TimeUnit.SECONDS)
     .followRedirects(false).followSslRedirects(false).build()) {
-    suspend fun translate(snapshot: RequestSnapshot, apiKey: String, imageData: String? = null): Translation = execute(snapshot, apiKey, imageData, !snapshot.preset.extras.requestsAny)
-    suspend fun translateFast(snapshot: RequestSnapshot, apiKey: String, imageData: String? = null): Translation = execute(snapshot, apiKey, imageData, true)
+    suspend fun translate(snapshot: RequestSnapshot, apiKey: String, imageData: String? = null,
+        onPartial: (Translation) -> Unit = {}): Translation = execute(snapshot, apiKey, imageData, !snapshot.preset.extras.requestsAny, onPartial)
+    suspend fun translateFast(snapshot: RequestSnapshot, apiKey: String, imageData: String? = null): Translation = execute(snapshot, apiKey, imageData, true) {}
 
-    private suspend fun execute(snapshot: RequestSnapshot, apiKey: String, imageData: String?, translationOnly: Boolean): Translation {
-        if (snapshot.model.isDemo) {
-            delay(if (translationOnly) 160 else 1000)
-            val result = demo(snapshot)
-            return if (translationOnly) Translation(result.text, warning = result.warning) else result
-        }
-        val builder = Request.Builder().url(endpointUrl(snapshot.model.endpoint))
-            .header("Content-Type", "application/json").header("Accept", "application/json")
-            .post(requestBody(snapshot, imageData, translationOnly).toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-        if (apiKey.isNotBlank()) builder.header("Authorization", "Bearer $apiKey")
-        val call = client.newCall(builder.build())
-        val body: String = suspendCancellableCoroutine { continuation ->
-            continuation.invokeOnCancellation { call.cancel() }
-            call.enqueue(object : Callback {
-                override fun onFailure(call: Call, error: IOException) {
-                    if (continuation.isActive) continuation.resumeWithException(IOException(if (error is java.net.SocketTimeoutException) "请求超时，请稍后重试" else "网络连接失败，请检查网络与接口地址", error))
-                }
-                override fun onResponse(call: Call, response: Response) {
-                    response.use {
-                        try {
-                            val text = response.body?.string().orEmpty()
-                            if (!response.isSuccessful) {
-                                val detail = runCatching { JSONObject(text).optJSONObject("error")?.optString("message") }.getOrNull().orEmpty()
-                                    .replace(apiKey.takeIf { it.isNotBlank() } ?: "__no_key__", "[密钥]").take(200)
-                                val hint = when (response.code) { 401, 403 -> "请检查 API 密钥和接口权限"; 429 -> "请求过于频繁或额度不足"; in 300..399 -> "接口发生重定向，请填写最终 HTTPS 地址"; else -> "请检查服务状态和模型配置" }
-                                throw IOException("HTTP ${response.code} · $hint${if (detail.isNotBlank()) "\n$detail" else ""}")
-                            }
-                            if (continuation.isActive) continuation.resume(text)
-                        } catch (error: Exception) { if (continuation.isActive) continuation.resumeWithException(error) }
-                    }
-                }
-            })
-        }
-        val result = parseResponse(body)
+    private fun prepare(result: Translation, snapshot: RequestSnapshot, translationOnly: Boolean, complete: Boolean): Translation {
         if (translationOnly) return Translation(result.text, warning = result.warning.replace("模型返回了纯文本译文，未提供结构化解析。", "").trim())
         val selected = result.withExtras(snapshot.preset.extras)
         val sourceReading = selected.sourceReading.copy(language = selected.sourceReading.language.ifBlank { selected.learning.sourceLanguage })
         val targetReading = selected.targetReading.copy(language = snapshot.preset.target)
-        val incomplete = snapshot.preset.extras.includes(ExtraSection.READINGS) && (!sourceReading.hasContent || !targetReading.hasContent ||
+        val incomplete = complete && snapshot.preset.extras.includes(ExtraSection.READINGS) && (!sourceReading.hasContent || !targetReading.hasContent ||
             (sourceReading.language.startsWith("ja") && (sourceReading.kana.isBlank() || sourceReading.romaji.isBlank())) ||
             (snapshot.preset.target.startsWith("ja") && (targetReading.kana.isBlank() || targetReading.romaji.isBlank())))
         return selected.copy(sourceReading = sourceReading, targetReading = targetReading,
             warning = listOf(selected.warning, if (incomplete) "模型未完整提供双向注音，可重新翻译补充。" else "").filter(String::isNotBlank).joinToString("\n"))
+    }
+
+    private suspend fun execute(snapshot: RequestSnapshot, apiKey: String, imageData: String?, translationOnly: Boolean,
+        onPartial: (Translation) -> Unit): Translation = coroutineScope {
+        if (snapshot.model.isDemo) {
+            val result = demo(snapshot)
+            if (translationOnly) { delay(160); return@coroutineScope Translation(result.text, warning = result.warning) }
+            if (snapshot.model.streamExtras) {
+                delay(400)
+                onPartial(result.copy(learning = LearningInfo(), info = "", evaluation = "", suggestions = ""))
+                delay(300)
+                onPartial(result.copy(info = "", evaluation = "", suggestions = ""))
+                delay(300)
+            } else delay(1000)
+            return@coroutineScope result
+        }
+        val stream = !translationOnly && snapshot.model.streamExtras
+        val builder = Request.Builder().url(endpointUrl(snapshot.model.endpoint))
+            .header("Content-Type", "application/json").header("Accept", "text/event-stream, application/json")
+            .post(requestBody(snapshot, imageData, translationOnly, stream).toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+        if (apiKey.isNotBlank()) builder.header("Authorization", "Bearer $apiKey")
+        val call = client.newCall(builder.build())
+        val updates = Channel<Translation>(Channel.CONFLATED)
+        // Network callbacks run on OkHttp threads; all updates are delivered in the caller's coroutine.
+        val delivery = launch { for (partial in updates) onPartial(partial) }
+        try {
+            val result = try {
+                suspendCancellableCoroutine<Translation> { continuation ->
+                    continuation.invokeOnCancellation { call.cancel() }
+                    call.enqueue(object : Callback {
+                        override fun onFailure(call: Call, error: IOException) {
+                            if (continuation.isActive) continuation.resumeWithException(IOException(if (error is java.net.SocketTimeoutException) "请求超时，请稍后重试" else "网络连接失败，请检查网络与接口地址", error))
+                        }
+                        override fun onResponse(call: Call, response: Response) {
+                            response.use {
+                                try {
+                                    if (!response.isSuccessful) {
+                                        val text = response.body?.string().orEmpty()
+                                        val detail = runCatching { JSONObject(text).optJSONObject("error")?.optString("message") }.getOrNull().orEmpty()
+                                            .replace(apiKey.takeIf(String::isNotBlank) ?: "__no_key__", "[密钥]").take(200)
+                                        val hint = when (response.code) {
+                                            401, 403 -> "请检查 API 密钥和接口权限"
+                                            429 -> "请求过于频繁或额度不足"
+                                            400 -> if (stream || snapshot.model.reasoningEffort.isNotBlank()) "请检查接口是否支持流式和所选思考等级；可在模型设置中改回接口默认或关闭流式" else "请检查模型配置和输出长度"
+                                            in 300..399 -> "接口发生重定向，请填写最终 HTTPS 地址"
+                                            else -> "请检查服务状态和模型配置"
+                                        }
+                                        throw IllegalStateException("HTTP ${response.code} · $hint${if (detail.isNotBlank()) "\n$detail" else ""}")
+                                    }
+                                    val source = response.body?.source() ?: throw IllegalStateException("模型没有返回正文")
+                                    val sse = response.header("Content-Type").orEmpty().contains("text/event-stream", true) ||
+                                        source.peek().readUtf8Line()?.trimStart()?.removePrefix("\uFEFF")?.let { it.startsWith("data:") || it.startsWith(":") || it.startsWith("event:") } == true
+                                    val parsed = if (sse) readChatStream(source, apiKey) { partial ->
+                                        if (continuation.isActive && !translationOnly) updates.trySend(prepare(partial, snapshot, false, false))
+                                    } else parseResponse(source.readUtf8())
+                                    if (continuation.isActive) continuation.resume(prepare(parsed, snapshot, translationOnly, true))
+                                } catch (error: Exception) {
+                                    val safe = if (error is IOException) IOException(if (error is java.net.SocketTimeoutException) "接收超时，已收到的内容仍会保留。" else "连接已中断，已收到的内容仍会保留。", error) else error
+                                    if (continuation.isActive) continuation.resumeWithException(safe)
+                                }
+                            }
+                        }
+                    })
+                }
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                updates.close(); delivery.join() // Preserve the last complete field even when EOF follows immediately.
+                throw error
+            }
+            updates.close(); delivery.join()
+            result
+        } finally { updates.cancel(); delivery.cancel() }
     }
 }
 
