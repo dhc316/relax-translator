@@ -4,6 +4,24 @@ import okio.BufferedSource
 import org.json.JSONArray
 import org.json.JSONObject
 
+// Inspect only a short prefix; don't wait for a newline on a one-line JSON body.
+internal fun BufferedSource.looksLikeSse(): Boolean {
+    val probe = peek()
+    if (probe.rangeEquals(0, okio.ByteString.of(0xef.toByte(), 0xbb.toByte(), 0xbf.toByte()))) probe.skip(3)
+    repeat(4096) {
+        if (probe.exhausted()) return false
+        when (probe.readByte().toInt().toChar()) {
+            ' ', '\r', '\n', '\t' -> Unit
+            ':' -> return true
+            'd' -> return probe.request(4) && probe.readUtf8(4) == "ata:"
+            'e' -> return probe.request(5) && probe.readUtf8(5) == "vent:"
+            'i' -> return probe.request(2) && probe.readUtf8(2) == "d:"
+            else -> return false
+        }
+    }
+    return false
+}
+
 private fun deltaText(value: Any?): String = when (value) {
     is String -> value // Spaces at chunk boundaries are part of the generated text.
     is JSONArray -> (0 until value.length()).joinToString("") { i ->
@@ -40,7 +58,7 @@ fun readChatStream(source: BufferedSource, apiKey: String, onPartial: (Translati
     }
     while (!finished) {
         val line = source.readUtf8Line()?.removePrefix("\uFEFF") ?: break
-        if (line.isEmpty()) dispatch()
+        if (line.isBlank()) dispatch()
         else if (line.startsWith("data:")) {
             if (event.isNotEmpty()) event.append('\n')
             event.append(line.substring(5).removePrefix(" "))
@@ -49,7 +67,7 @@ fun readChatStream(source: BufferedSource, apiKey: String, onPartial: (Translati
     }
     if (event.isNotEmpty() && !finished) dispatch()
     if (projection.content.isBlank()) throw IllegalStateException("模型没有返回译文正文；可降低思考等级或提高最大输出长度后重试。")
-    if (!projection.complete && (projection.content.trimStart().removePrefix("```json").trimStart().startsWith('{') || !finished)) {
+    if (!projection.complete && (projection.startedObject || !finished)) {
         throw IllegalStateException(if (finishReason == "length") "模型达到输出长度限制，已收到的完整内容已保留，可提高最大输出长度后重试。"
             else "流式连接结束时 JSON 尚未收齐，已收到的完整内容已保留。")
     }

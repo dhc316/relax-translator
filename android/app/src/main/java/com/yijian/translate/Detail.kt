@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable fun DetailScreen(vm: AppViewModel, onSettings: () -> Unit) {
+    val ui = LocalUi.current
     val record = vm.detailRecord
     val request = vm.detailRequest ?: return
     val list = rememberLazyListState()
@@ -38,6 +39,9 @@ import kotlinx.coroutines.launch
     val density = LocalDensity.current
     val ime = WindowInsets.ime.getBottom(density)
     val speech = rememberSpeech(vm::showNotice)
+    val sourceText = record?.result?.recognized?.takeUnless { vm.detailDirty }.orEmpty().ifBlank { vm.detailInput }
+    val sourceLanguage = if (vm.detailDirty) "" else record?.result?.sourceReading?.language.orEmpty().ifBlank { record?.result?.learning?.sourceLanguage.orEmpty() }
+    LaunchedEffect(request.createdAt, vm.detailInput) { if (speech.speaking) speech.stop() }
     val clipboard = LocalClipboardManager.current
     val bring = remember { BringIntoViewRequester() }
     var sourceFocused by remember { mutableStateOf(false) }
@@ -50,13 +54,13 @@ import kotlinx.coroutines.launch
         if (ime > 0 && sourceFocused) { delay(80); list.scrollToItem(0); bring.bringIntoView() }
     }
     FrostedPage(list.firstVisibleItemIndex * 100000 + list.firstVisibleItemScrollOffset, (record?.hashCode() ?: 0) + vm.detailInput.hashCode(), header = {
-        Row(Modifier.fillMaxWidth().height(78.dp).padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-            CircleAction("back", "返回历史") { focus.clearFocus(); keyboard?.hide(); vm.closeDetail() }
+        Row(Modifier.fillMaxWidth().heightIn(min = 78.dp).padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircleAction("back", ui(R.string.back_history)) { focus.clearFocus(); keyboard?.hide(); vm.closeDetail() }
             Column(Modifier.weight(1f).padding(start = 15.dp)) {
-                Text("翻译详情", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Text("${request.model.name} · ${languageName(request.preset.target)}", color = Ink.Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp))
+                Text(ui(R.string.detail), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Text("${ui.name(request.model)} · ${ui.lang(request.preset.target)}", color = Ink.Muted, fontSize = 10.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
             }
-            CircleAction("settings", "详情设置", onClick = onSettings)
+            CircleAction("settings", ui(R.string.detail_settings), onClick = onSettings)
         }
     }) { headerHeight ->
         LazyColumn(Modifier.fillMaxSize().navigationBarsPadding().imePadding().testTag("detailScroll"), state = list,
@@ -67,8 +71,11 @@ import kotlinx.coroutines.launch
                 }.testTag("translationCard"), shape = RoundedCornerShape(28.dp), color = Ink.Card, border = BorderStroke(1.dp, Color.White)) {
                     Column(Modifier.padding(20.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("原文", fontSize = 11.sp, color = Ink.Muted, modifier = Modifier.weight(1f))
-                            TinyTag(record?.result?.learning?.sourceLanguage?.ifBlank { "自动识别" } ?: "自动识别", Ink.Lavender)
+                            Text(ui(R.string.source), fontSize = 11.sp, color = Ink.Muted, modifier = Modifier.weight(1f))
+                            TinyTag(sourceLanguage.ifBlank { ui(R.string.auto) }, Ink.Lavender)
+                            if (sourceText.isNotBlank()) IconButton(onClick = { speech.speak(sourceText, sourceLanguage, vm.data.speech) }, modifier = Modifier.size(36.dp)) {
+                                Glyph("speaker", Modifier.size(17.dp), Ink.Blue, ui(R.string.play_source))
+                            }
                             request.image?.let { LocalPhoto(it, Modifier.padding(start = 10.dp).size(38.dp)) }
                         }
                         BasicTextField(vm.detailInput, vm::editDetail, textStyle = TextStyle(color = Ink.Dark, fontSize = 17.sp, lineHeight = 27.sp),
@@ -77,35 +84,39 @@ import kotlinx.coroutines.launch
                                 .bringIntoViewRequester(bring).testTag("detailInput").onFocusChanged { state ->
                                     sourceFocused = state.isFocused
                                     if (state.isFocused) scope.launch { delay(250); list.animateScrollToItem(0); bring.bringIntoView() }
-                                }, decorationBox = { field -> Box { if (vm.detailInput.isBlank()) Text(if (request.image != null) "可补充图片翻译范围…" else "在这里修改原文…", color = Ink.Muted, fontSize = 16.sp); field() } })
+                                }, decorationBox = { field -> Box { if (vm.detailInput.isBlank()) Text(if (request.image != null) ui(R.string.photo_hint) else ui(R.string.edit_source), color = Ink.Muted, fontSize = 16.sp); field() } })
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
-                            if (ime > 0) TextButton(onClick = { focus.clearFocus(); keyboard?.hide() }) { Text("收起键盘", fontSize = 11.sp) }
+                            if (ime > 0) TextButton(onClick = { focus.clearFocus(); keyboard?.hide() }) { Text(ui(R.string.keyboard), fontSize = 11.sp) }
                             TextButton(onClick = { focus.clearFocus(); keyboard?.hide(); if (vm.detailLoading) vm.cancel() else vm.sendDetail() }, enabled = !vm.busy || vm.detailLoading) {
                                 Glyph(if (vm.detailLoading) "stop" else "reload", Modifier.size(14.dp), Ink.Blue)
-                                Text(if (vm.detailLoading) "取消" else "重新翻译", fontSize = 11.sp, modifier = Modifier.padding(start = 5.dp))
+                                Text(if (vm.detailLoading) ui(R.string.cancel) else ui(R.string.again), fontSize = 11.sp, modifier = Modifier.padding(start = 5.dp))
                             }
                         }
                         HorizontalDivider(color = Ink.Line, modifier = Modifier.padding(top = 2.dp, bottom = 16.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Glyph("globe", Modifier.size(16.dp), Ink.Blue)
-                            Text("译文 · ${languageName(request.preset.target)}", color = Ink.Blue, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 7.dp).weight(1f))
-                            if (request.model.isDemo) TinyTag("演示")
-                            if (record != null && !vm.detailDirty) IconButton(onClick = { clipboard.setText(AnnotatedString(record.result.text)); vm.showNotice("译文已复制") }, modifier = Modifier.size(31.dp)) { Glyph("copy", Modifier.size(16.dp), Ink.Muted, "复制译文") }
+                            Text(ui(R.string.translated, ui.lang(request.preset.target)), color = Ink.Blue, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 7.dp).weight(1f))
+                            if (request.model.isDemo) TinyTag(ui(R.string.demo))
+                            if (record != null && !vm.detailDirty) IconButton(onClick = { speech.speak(record.result.text, request.preset.target, vm.data.speech) }, modifier = Modifier.size(36.dp)) {
+                                Glyph("speaker", Modifier.size(17.dp), Ink.Blue, ui(R.string.play_target))
+                            }
+                            if (record != null && !vm.detailDirty) IconButton(onClick = { clipboard.setText(AnnotatedString(record.result.text)); vm.showNotice(ui(R.string.copied)) }, modifier = Modifier.size(31.dp)) { Glyph("copy", Modifier.size(16.dp), Ink.Muted, ui(R.string.copy)) }
                         }
                         when {
-                            vm.detailDirty -> Text("原文已修改，重新翻译后显示结果。", color = Ink.Muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 22.dp))
+                            vm.detailDirty -> Text(ui(R.string.changed), color = Ink.Muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 22.dp))
                             record != null -> SelectionContainer { Text(record.result.text, color = Ink.Dark, fontSize = 21.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 13.dp, bottom = 4.dp).testTag("translationResult")) }
                             vm.detailLoading -> Row(Modifier.padding(vertical = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                                Text("正在翻译…", color = Ink.Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 12.dp))
+                                Text(ui(R.string.translating), color = Ink.Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 12.dp))
                             }
                             vm.lastError != null -> Column(Modifier.padding(top = 16.dp)) {
-                                Text("这次翻译没有完成", fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                                Text(vm.lastError.orEmpty(), color = Ink.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-                                TextButton(onClick = vm::retry) { Text("重试原请求") }
+                                Text(ui(R.string.failed), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                Text(ui.message(vm.lastError.orEmpty()), color = Ink.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                                TextButton(onClick = vm::retry) { Text(ui(R.string.retry)) }
                             }
-                            else -> Text("翻译已取消，原文仍保留在这里。", color = Ink.Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 18.dp))
+                            else -> Text(ui(R.string.canceled), color = Ink.Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 18.dp))
                         }
+                        if (speech.speaking) TextButton(onClick = speech::stop) { Text(ui(R.string.stop)) }
                     }
                 }
             }
@@ -119,9 +130,9 @@ import kotlinx.coroutines.launch
                         Row(Modifier.padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (receiving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                             Column(Modifier.padding(start = if (receiving) 12.dp else 0.dp)) {
-                                Text(when (record.analysisState) { "pending" -> "译文已就绪，正在等待额外内容…"; "streaming" -> "正在逐段接收额外内容，已收到的内容可直接阅读。"; else -> "已收到的内容已保留" }, color = Ink.Blue, fontSize = 12.sp)
-                                if (record.analysisError.isNotBlank()) Text(record.analysisError, color = Ink.Muted, fontSize = 11.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 6.dp))
-                                if (!receiving) Text("可点击上方“重新翻译”补充完整结果。", color = Ink.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                                Text(when (record.analysisState) { "pending" -> ui(R.string.pending); "streaming" -> ui(R.string.receiving); else -> ui(R.string.retained) }, color = Ink.Blue, fontSize = 12.sp)
+                                if (record.analysisError.isNotBlank()) Text(ui.message(record.analysisError), color = Ink.Muted, fontSize = 11.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 6.dp))
+                                if (!receiving) Text(ui(R.string.complete_tip), color = Ink.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                             }
                         }
                     }
@@ -129,13 +140,13 @@ import kotlinx.coroutines.launch
                 val sourceReading = result.sourceReading.let { if (it.hasContent) it else Reading(learning.sourceLanguage, learning.pronunciation) }
                 if (extras.includes(ExtraSection.READINGS) && (record.analysisState == "complete" || sourceReading.hasContent || result.targetReading.hasContent)) item(key = "readings") {
                         Column(Modifier.testTag("readingsSection")) {
-                            DetailHeading("注音与读音", "speaker")
+                            DetailHeading(ui(R.string.readings), "speaker")
                             Surface(color = Ink.Card, shape = RoundedCornerShape(24.dp)) {
                                 Column(Modifier.fillMaxWidth().padding(start = 19.dp, end = 19.dp, bottom = 19.dp, top = 5.dp)) {
-                                    if (sourceReading.hasContent || record.analysisState == "complete") ReadingBlock("原文", sourceReading, result.recognized.ifBlank { request.source }, learning.sourceLanguage, speech)
+                                    if (sourceReading.hasContent || record.analysisState == "complete") ReadingBlock(true, sourceReading, result.recognized.ifBlank { request.source }, learning.sourceLanguage, speech, vm.data.speech)
                                     if ((sourceReading.hasContent && result.targetReading.hasContent) || record.analysisState == "complete") HorizontalDivider(color = Ink.Line, modifier = Modifier.padding(top = 14.dp, bottom = 5.dp))
-                                    if (result.targetReading.hasContent || record.analysisState == "complete") ReadingBlock("译文", result.targetReading, result.text, request.preset.target, speech)
-                                    if (speech.speaking) TextButton(onClick = speech::stop) { Text("停止朗读", fontSize = 11.sp) }
+                                    if (result.targetReading.hasContent || record.analysisState == "complete") ReadingBlock(false, result.targetReading, result.text, request.preset.target, speech, vm.data.speech)
+                                    if (speech.speaking) TextButton(onClick = speech::stop) { Text(ui(R.string.stop), fontSize = 11.sp) }
                                 }
                             }
                         }
@@ -143,23 +154,23 @@ import kotlinx.coroutines.launch
                     if (extras.includes(ExtraSection.CORRECTIONS) && learning.showCorrections) item(key = "corrections") { CorrectionSection(learning) }
                     if (extras.includes(ExtraSection.VOCABULARY) && learning.vocabulary.isNotEmpty()) item(key = "vocabulary") {
                         Column {
-                            DetailHeading(if (learning.direction == "zh_to_foreign") "一个意思，多种表达" else "词汇与用法", "book")
+                            DetailHeading(if (learning.direction == "zh_to_foreign") ui(R.string.expressions) else ui(R.string.words), "book")
                             learning.vocabulary.forEach { word -> VocabularyCard(word) }
                         }
                     }
-                    if (extras.includes(ExtraSection.USAGE) && learning.usage.isNotBlank()) item(key = "usage") { LearningSection("搭配与语法", "note", learning.usage) }
-                    if (extras.includes(ExtraSection.BACKGROUND) && result.info.isNotBlank()) item(key = "background") { LearningSection("补充说明", "book", result.info) }
-                    if (extras.includes(ExtraSection.EVALUATION) && result.evaluation.isNotBlank()) item(key = "evaluation") { LearningSection("表达评价", "note", result.evaluation) }
-                    if (extras.includes(ExtraSection.SUGGESTIONS) && result.suggestions.isNotBlank()) item(key = "suggestions") { LearningSection("表达建议", "spark", result.suggestions) }
-                if (result.warning.isNotBlank()) item { Text(result.warning, color = Ink.Muted, fontSize = 10.sp, lineHeight = 18.sp, modifier = Modifier.padding(horizontal = 5.dp)) }
+                    if (extras.includes(ExtraSection.USAGE) && learning.usage.isNotBlank()) item(key = "usage") { LearningSection(ui(R.string.usage), "note", learning.usage) }
+                    if (extras.includes(ExtraSection.BACKGROUND) && result.info.isNotBlank()) item(key = "background") { LearningSection(ui(R.string.background), "book", result.info) }
+                    if (extras.includes(ExtraSection.EVALUATION) && result.evaluation.isNotBlank()) item(key = "evaluation") { LearningSection(ui(R.string.evaluation), "note", result.evaluation) }
+                    if (extras.includes(ExtraSection.SUGGESTIONS) && result.suggestions.isNotBlank()) item(key = "suggestions") { LearningSection(ui(R.string.suggestions), "spark", result.suggestions) }
+                if (result.warning.isNotBlank()) item { Text(ui.message(result.warning), color = Ink.Muted, fontSize = 10.sp, lineHeight = 18.sp, modifier = Modifier.padding(horizontal = 5.dp)) }
                 item { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${record.request.history.size} 条上下文 · 保存在本机", fontSize = 10.sp, color = Ink.Muted, modifier = Modifier.weight(1f).padding(horizontal = 5.dp))
-                    IconButton(onClick = { confirmDelete = true }) { Glyph("trash", Modifier.size(17.dp), Ink.Muted, "删除这条翻译") }
+                    Text(ui(R.string.record_footer, record.request.history.size), fontSize = 10.sp, color = Ink.Muted, modifier = Modifier.weight(1f).padding(horizontal = 5.dp))
+                    IconButton(onClick = { confirmDelete = true }) { Glyph("trash", Modifier.size(17.dp), Ink.Muted, ui(R.string.delete_record)) }
                 } }
             }
         }
     }
-    if (confirmDelete && record != null) ConfirmDialog("删除这条翻译？", "该记录的原文、译文和解析将从本机删除。", { confirmDelete = false }) { vm.deleteRecord(record.id); confirmDelete = false }
+    if (confirmDelete && record != null) ConfirmDialog(ui(R.string.delete_record_ask), ui(R.string.delete_record_what), { confirmDelete = false }) { vm.deleteRecord(record.id); confirmDelete = false }
 }
 
 @Composable private fun DetailHeading(title: String, icon: String) {
@@ -199,8 +210,9 @@ import kotlinx.coroutines.launch
 }
 
 @Composable private fun CorrectionSection(learning: LearningInfo) {
+    val ui = LocalUi.current
     Column {
-        DetailHeading("纠错解析", "edit")
+        DetailHeading(ui(R.string.corrections), "edit")
         Surface(color = Ink.Card, shape = RoundedCornerShape(24.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp)) {
                 if (learning.correctionSummary.isNotBlank()) Text(learning.correctionSummary, fontSize = 13.sp, lineHeight = 23.sp, color = Ink.Muted)
@@ -215,20 +227,21 @@ import kotlinx.coroutines.launch
     }
 }
 
-@Composable private fun ReadingBlock(label: String, reading: Reading, text: String, language: String, speech: SpeechController) {
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp).testTag(if (label == "原文") "sourceReading" else "targetReading")) {
+@Composable private fun ReadingBlock(source: Boolean, reading: Reading, text: String, language: String, speech: SpeechController, options: SpeechOptions) {
+    val ui = LocalUi.current
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp).testTag(if (source) "sourceReading" else "targetReading")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${label}注音", color = Ink.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
-            TextButton(onClick = { speech.speak(text, reading.language.ifBlank { language }) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp), modifier = Modifier.heightIn(min = 34.dp)) {
-                Glyph("speaker", Modifier.size(14.dp), Ink.Blue, "朗读${label}")
-                Text("朗读", fontSize = 11.sp, modifier = Modifier.padding(start = 5.dp))
+            Text(if (source) ui(R.string.source_note) else ui(R.string.target_note), color = Ink.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = { speech.speak(text, reading.language.ifBlank { language }, options) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp), modifier = Modifier.heightIn(min = 34.dp)) {
+                Glyph("speaker", Modifier.size(14.dp), Ink.Blue)
+                Text(ui(R.string.play), fontSize = 11.sp, modifier = Modifier.padding(start = 5.dp))
             }
         }
         if (reading.hasContent) {
             if (reading.phonetic.isNotBlank()) SelectionContainer { Text(reading.phonetic, fontSize = 12.sp, lineHeight = 20.sp, color = Ink.Dark) }
-            if (reading.kana.isNotBlank()) SelectionContainer { Text("假名  ${reading.kana}", fontSize = 12.sp, lineHeight = 20.sp, color = Ink.Dark) }
-            if (reading.romaji.isNotBlank()) SelectionContainer { Text("罗马字  ${reading.romaji}", fontSize = 12.sp, lineHeight = 20.sp, color = Ink.Blue) }
+            if (reading.kana.isNotBlank()) SelectionContainer { Text(ui(R.string.kana, reading.kana), fontSize = 12.sp, lineHeight = 20.sp, color = Ink.Dark) }
+            if (reading.romaji.isNotBlank()) SelectionContainer { Text(ui(R.string.romaji, reading.romaji), fontSize = 12.sp, lineHeight = 20.sp, color = Ink.Blue) }
             if (reading.notes.isNotBlank()) Text(reading.notes, fontSize = 10.sp, lineHeight = 17.sp, color = Ink.Muted)
-        } else Text("本条回复未提供注音，可重新翻译补充。", fontSize = 11.sp, color = Ink.Muted)
+        } else Text(ui(R.string.missing), fontSize = 11.sp, color = Ink.Muted)
     }
 }

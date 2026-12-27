@@ -46,6 +46,7 @@ import kotlin.math.roundToInt
 val PresetPosition = SemanticsPropertyKey<Float>("presetPosition")
 
 @Composable fun HomeScreen(vm: AppViewModel, onMenu: () -> Unit, onPickImage: () -> Unit, onAddModel: () -> Unit, onSettings: () -> Unit) {
+    val ui = LocalUi.current
     var menu by remember { mutableStateOf<String?>(null) }
     var editPreset by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
@@ -82,10 +83,10 @@ val PresetPosition = SemanticsPropertyKey<Float>("presetPosition")
                 BrandTitle()
                 PageBlend(pager, Modifier.fillMaxWidth().padding(top = 3.dp).heightIn(min = with(LocalDensity.current) { 16.sp.toDp() })) { page, _ ->
                     val preset = presetAt(page)
-                    Text(if (preset.id == "new") "创建独立翻译空间" else "${preset.name.ifBlank { "未命名预设" }} · 独立上下文", color = Ink.Muted, fontSize = 11.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("homeSubtitle"))
+                    Text(if (preset.id == "new") ui(R.string.create) else ui(R.string.subtitle, ui.name(preset).ifBlank { ui(R.string.unnamed) }), color = Ink.Muted, fontSize = 11.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("homeSubtitle"))
                 }
             }
-            CircleAction("menu", "打开菜单", onClick = onMenu)
+            CircleAction("menu", ui(R.string.open_menu), onClick = onMenu)
         }
     }) { headerHeight ->
         BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
@@ -126,26 +127,27 @@ val PresetPosition = SemanticsPropertyKey<Float>("presetPosition")
 }
 
 @Composable private fun HomeTimeline(vm: AppViewModel, preset: Preset, records: List<Record>, list: LazyListState, headerHeight: Dp, dockHeight: Dp, interactive: Boolean, open: (Record) -> Unit) {
+    val ui = LocalUi.current
     if (records.isEmpty()) {
         Column(Modifier.fillMaxSize().padding(top = headerHeight, bottom = dockHeight).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Box(Modifier.padding(bottom = 19.dp).size(72.dp).background(Color.White.copy(alpha = .48f), RoundedCornerShape(25.dp)), contentAlignment = Alignment.Center) { BrandMark(Modifier.size(54.dp)) }
-            Text("今天，想翻译些什么？", fontSize = 23.sp, fontWeight = FontWeight.SemiBold)
-            Text("译出意思，也读懂词语的不同用法。", color = Ink.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 11.dp, bottom = 20.dp))
+            Text(ui(R.string.welcome), fontSize = 23.sp, fontWeight = FontWeight.SemiBold)
+            Text(ui(R.string.intro), color = Ink.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 11.dp, bottom = 20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                Pill("试译一句英文") { if (interactive) { vm.updatePreset { it.copy(target = "zh-CN") }; vm.updateDraft(SAMPLE_SOURCE) } }
-                Pill("试试中文辨析") { if (interactive) { vm.updatePreset { it.copy(target = "en") }; vm.updateDraft(SAMPLE_CHINESE) } }
+                Pill(ui(R.string.try_en)) { if (interactive) { vm.updatePreset { it.copy(target = "zh-CN") }; vm.updateDraft(SAMPLE_SOURCE) } }
+                Pill(ui(R.string.try_zh)) { if (interactive) { vm.updatePreset { it.copy(target = "en") }; vm.updateDraft(SAMPLE_CHINESE) } }
             }
-            TextButton(onClick = { vm.updatePreset { it.copy(target = "ja") }; vm.updateDraft(SAMPLE_JAPANESE_ZH) }, enabled = interactive) { Text("日语注音示例", fontSize = 12.sp) }
-            if (preset.modelId == "demo") Text("本地演示 · 配置模型后即可真实翻译", color = Ink.Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 15.dp))
-            if (vm.busy) TextButton(onClick = vm::resumeDetail, enabled = interactive) { Text("查看进行中的翻译", fontSize = 12.sp) }
+            TextButton(onClick = { vm.updatePreset { it.copy(target = "ja") }; vm.updateDraft(SAMPLE_JAPANESE_ZH) }, enabled = interactive) { Text(ui(R.string.try_ja), fontSize = 12.sp) }
+            if (preset.modelId == "demo") Text(ui(R.string.demo_tip), color = Ink.Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 15.dp))
+            if (vm.busy) TextButton(onClick = vm::resumeDetail, enabled = interactive) { Text(ui(R.string.view_busy), fontSize = 12.sp) }
             Spacer(Modifier.height(16.dp))
         }
     } else {
         LazyColumn(Modifier.fillMaxSize().testTag("historyList"), state = list, contentPadding = PaddingValues(start = 21.dp, end = 21.dp, top = headerHeight + 17.dp, bottom = dockHeight + 24.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
             item { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("历史记录", fontSize = 12.sp, color = Ink.Muted, modifier = Modifier.weight(1f))
-                if (vm.busy) TextButton(onClick = vm::resumeDetail, enabled = interactive) { Text("翻译进行中", fontSize = 11.sp) }
-                else Text("${records.size} 条", fontSize = 11.sp, color = Ink.Muted)
+                Text(ui(R.string.history), fontSize = 12.sp, color = Ink.Muted, modifier = Modifier.weight(1f))
+                if (vm.busy) TextButton(onClick = vm::resumeDetail, enabled = interactive) { Text(ui(R.string.busy), fontSize = 11.sp) }
+                else Text(ui(R.string.count, records.size), fontSize = 11.sp, color = Ink.Muted)
             } }
             items(records, key = { it.id }) { record -> HistorySummary(record, interactive) { open(record) } }
         }
@@ -153,9 +155,10 @@ val PresetPosition = SemanticsPropertyKey<Float>("presetPosition")
 }
 
 @Composable private fun HistorySummary(record: Record, interactive: Boolean, open: () -> Unit) {
+    val ui = LocalUi.current
     Surface(onClick = open, enabled = interactive, shape = RoundedCornerShape(24.dp), color = Ink.Card, border = BorderStroke(1.dp, Color.White.copy(alpha = .8f)), modifier = Modifier.fillMaxWidth().testTag("history-${record.id}")) {
         Column(Modifier.padding(19.dp)) {
-            Text(record.result.recognized.ifBlank { record.request.source.ifBlank { "图片原文" } }, color = Ink.Muted, fontSize = 13.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(record.result.recognized.ifBlank { record.request.source.ifBlank { ui(R.string.photo_source) } }, color = Ink.Muted, fontSize = 13.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             HorizontalDivider(color = Ink.Line, modifier = Modifier.padding(vertical = 12.dp))
             Text(record.result.text, color = Ink.Dark, fontSize = 17.sp, lineHeight = 26.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
@@ -163,6 +166,7 @@ val PresetPosition = SemanticsPropertyKey<Float>("presetPosition")
 }
 
 @Composable private fun Composer(vm: AppViewModel, pager: PagerState, onPickImage: () -> Unit, menu: String?, openMenu: (String) -> Unit, closeMenu: () -> Unit, editPreset: () -> Unit, addModel: () -> Unit, settings: () -> Unit, height: Dp, modifier: Modifier) {
+    val ui = LocalUi.current
     val scope = rememberCoroutineScope()
     val bring = remember { BringIntoViewRequester() }
     val ime = WindowInsets.ime.getBottom(LocalDensity.current)
@@ -196,40 +200,40 @@ val PresetPosition = SemanticsPropertyKey<Float>("presetPosition")
                     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 13.dp).then(if (ownsUI) Modifier else Modifier.clearAndSetSemantics { })) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                             Box(Modifier.size(6.dp).background(if (isNew) Ink.Lavender else Ink.Blue, CircleShape))
-                            Text(if (isNew) "新的预设" else preset!!.name, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = Ink.Muted, modifier = Modifier.padding(start = 7.dp).weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (!isNew) IconButton(onClick = editPreset, modifier = Modifier.size(29.dp), enabled = editable) { Glyph("edit", Modifier.size(14.dp), Ink.Muted, "编辑当前预设") }
+                            Text(if (isNew) ui(R.string.new_preset) else ui.name(preset!!), fontSize = 11.sp, fontWeight = FontWeight.Medium, color = Ink.Muted, modifier = Modifier.padding(start = 7.dp).weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (!isNew) IconButton(onClick = editPreset, modifier = Modifier.size(29.dp), enabled = editable) { Glyph("edit", Modifier.size(14.dp), Ink.Muted, ui(R.string.edit_preset)) }
                             Text("${page + 1} / ${vm.data.presets.size + 1}", color = Ink.Muted, fontSize = 10.sp, modifier = Modifier.padding(start = 7.dp))
                         }
                         if (isNew) {
                             Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                                 Glyph("spark", Modifier.size(27.dp), Ink.Lavender)
-                                Text("给这张卡片一个用途", fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 10.dp))
-                                Text("独立的历史与上下文，设置自动保存", color = Ink.Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 7.dp, bottom = 12.dp))
-                                PrimaryButton("设置这个预设", enabled = !pager.isScrollInProgress && page == pager.settledPage) { vm.createPreset(); editPreset() }
+                                Text(ui(R.string.new_card), fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 10.dp))
+                                Text(ui(R.string.new_card_tip), color = Ink.Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 7.dp, bottom = 12.dp))
+                                PrimaryButton(ui(R.string.setup), enabled = !pager.isScrollInProgress && page == pager.settledPage) { vm.createPreset(); editPreset() }
                             }
                         } else {
                             BasicTextField(draft.text, { if (editable) vm.updateDraft(it) }, enabled = editable, textStyle = TextStyle(fontSize = 17.sp, color = Ink.Dark, lineHeight = 27.sp), cursorBrush = SolidColor(Ink.Blue),
                                 modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 11.dp, bottom = 8.dp).testTag(if (preset!!.id == vm.workingPreset.id) "draftInput" else "draftInput-${preset.id}")
                                     .then(if (preset.id == vm.workingPreset.id) Modifier.bringIntoViewRequester(bring) else Modifier).onFocusChanged {
                                         if (editable) { focused = it.isFocused; if (it.isFocused) scope.launch { delay(260); bring.bringIntoView() } }
-                                    }, decorationBox = { field -> Box { if (draft.text.isEmpty()) Text("输入文字，或添加一张图片…", fontSize = 17.sp, color = Color(0xFFAFB3C4), lineHeight = 27.sp); field() } })
+                                    }, decorationBox = { field -> Box { if (draft.text.isEmpty()) Text(ui(R.string.input_hint), fontSize = 17.sp, color = Color(0xFFAFB3C4), lineHeight = 27.sp); field() } })
                             draft.image?.let { image -> Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 7.dp)) {
                                 LocalPhoto(image, Modifier.size(43.dp).clip(RoundedCornerShape(10.dp)))
-                                Text("图片已添加", fontSize = 11.sp, color = Ink.Muted, modifier = Modifier.padding(start = 9.dp).weight(1f))
-                                IconButton(onClick = vm::removeImage, enabled = editable, modifier = Modifier.size(32.dp)) { Glyph("close", Modifier.size(15.dp), Ink.Muted, "移除图片") }
+                                Text(ui(R.string.photo_added), fontSize = 11.sp, color = Ink.Muted, modifier = Modifier.padding(start = 9.dp).weight(1f))
+                                IconButton(onClick = vm::removeImage, enabled = editable, modifier = Modifier.size(32.dp)) { Glyph("close", Modifier.size(15.dp), Ink.Muted, ui(R.string.photo_remove)) }
                             } }
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Surface(onClick = onPickImage, shape = RoundedCornerShape(15.dp), color = Ink.Pale, enabled = editable && !vm.importingImage) {
                                     Row(Modifier.padding(horizontal = 8.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                                         if (editable && vm.importingImage) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 1.5.dp) else Glyph("image", Modifier.size(16.dp), Ink.Blue)
-                                        Text("附带图片", color = Ink.Blue, fontSize = 10.sp, modifier = Modifier.padding(start = 5.dp))
+                                        Text(ui(R.string.attach), color = Ink.Blue, fontSize = 10.sp, modifier = Modifier.padding(start = 5.dp))
                                     }
                                 }
                                 Box(Modifier.weight(1f)) {
                                     Surface(onClick = { openMenu("model") }, shape = RoundedCornerShape(15.dp), color = Color(0xFFF3F3FA), enabled = editable) {
                                         Row(Modifier.padding(horizontal = 8.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Glyph("model", Modifier.size(15.dp), Ink.Muted)
-                                            Text(model.name, color = Ink.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 5.dp))
+                                            Text(ui.name(model), color = Ink.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 5.dp))
                                             Glyph("up", Modifier.size(12.dp), Ink.Muted)
                                         }
                                     }
@@ -238,7 +242,7 @@ val PresetPosition = SemanticsPropertyKey<Float>("presetPosition")
                                 val pendingHere = vm.busy && vm.lastRequest?.preset?.id == preset!!.id
                                 val ready = draft.text.isNotBlank() || draft.image != null
                                 Surface(onClick = { if (pendingHere) vm.cancel() else vm.send() }, shape = CircleShape, color = if (pendingHere || ready) Ink.Blue else Color(0xFFE9ECF5), modifier = Modifier.size(43.dp), enabled = editable && (pendingHere || (!vm.busy && !vm.importingImage && ready))) {
-                                    Box(contentAlignment = Alignment.Center) { Glyph(if (pendingHere) "stop" else "send", Modifier.size(22.dp), if (pendingHere || ready) Color.White else Color(0xFFB7BDCF), if (editable) (if (pendingHere) "取消翻译" else "开始翻译") else null) }
+                                    Box(contentAlignment = Alignment.Center) { Glyph(if (pendingHere) "stop" else "send", Modifier.size(22.dp), if (pendingHere || ready) Color.White else Color(0xFFB7BDCF), if (editable) (if (pendingHere) ui(R.string.cancel_translation) else ui(R.string.send)) else null) }
                                 }
                             }
                         }
@@ -254,21 +258,21 @@ val PresetPosition = SemanticsPropertyKey<Float>("presetPosition")
             Box(Modifier.weight(1f)) {
                 PageBlend(pager, Modifier.fillMaxWidth()) { page, interactive ->
                     val preset = vm.data.presets.getOrNull(page) ?: vm.workingPreset
-                    BottomSelector("globe", languageName(preset.target), false, interactive) { openMenu("language") }
+                    BottomSelector("globe", ui.lang(preset.target, short = true), false, interactive) { openMenu("language") }
                 }
                 if (menu == "language") UpMenu(closeMenu) { LanguageMenu(vm, closeMenu) }
             }
             Box(Modifier.weight(1f).testTag("extrasSelector")) {
                 PageBlend(pager, Modifier.fillMaxWidth()) { page, interactive ->
                     val preset = vm.data.presets.getOrNull(page) ?: vm.workingPreset
-                    BottomSelector("spark", "额外内容", preset.extras.requestsAny, interactive) { openMenu("extras") }
+                    BottomSelector("spark", ui(R.string.extras), preset.extras.requestsAny, interactive) { openMenu("extras") }
                 }
                 if (menu == "extras") UpMenu(closeMenu) { ExtraContentMenu(vm) }
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                 PageBlend(pager, Modifier.fillMaxWidth()) { page, interactive ->
                     val preset = vm.data.presets.getOrNull(page) ?: vm.workingPreset
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { BottomSelector("context", preset.context.label(), preset.context.enabled, interactive) { openMenu("context") } }
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { BottomSelector("context", ui.context(preset.context), preset.context.enabled, interactive) { openMenu("context") } }
                 }
                 if (menu == "context") UpMenu(closeMenu) { ContextMenu(vm) }
             }
@@ -285,24 +289,26 @@ val PresetPosition = SemanticsPropertyKey<Float>("presetPosition")
 }
 
 @Composable fun LocalPhoto(path: String, modifier: Modifier) {
+    val ui = LocalUi.current
     val image by produceState<android.graphics.Bitmap?>(null, path) { value = withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = 3 }) }.getOrNull() } }
     val bitmap = image
-    if (bitmap != null) Image(bitmap.asImageBitmap(), "已选择的图片", modifier, contentScale = ContentScale.Crop)
+    if (bitmap != null) Image(bitmap.asImageBitmap(), ui(R.string.photo_selected), modifier, contentScale = ContentScale.Crop)
     else Box(modifier.background(Ink.Pale), contentAlignment = Alignment.Center) { Glyph("image", tint = Ink.Muted) }
 }
 
 @Composable fun PresetEditor(vm: AppViewModel, dismiss: () -> Unit) {
+    val ui = LocalUi.current
     var deleting by remember { mutableStateOf(false) }
     val owner = remember { vm.workingPreset.id }
-    AlertDialog(onDismissRequest = dismiss, shape = RoundedCornerShape(28.dp), containerColor = Ink.Card, title = { Text("预设设置", fontSize = 20.sp) },
+    AlertDialog(onDismissRequest = dismiss, shape = RoundedCornerShape(28.dp), containerColor = Ink.Card, title = { Text(ui(R.string.preset_settings), fontSize = 20.sp) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text("设置自动保存，每张卡片保留独立上下文。", color = Ink.Muted, fontSize = 11.sp, modifier = Modifier.padding(bottom = 13.dp))
-            SmallField(vm.workingPreset.name, { value -> vm.updatePreset { it.copy(name = value.take(24)) } }, "预设名称，如：工作邮件")
+            Text(ui(R.string.auto_save), color = Ink.Muted, fontSize = 11.sp, modifier = Modifier.padding(bottom = 13.dp))
+            SmallField(ui.name(vm.workingPreset), { value -> vm.updatePreset { it.copy(name = value.take(24), automaticName = null) } }, ui(R.string.preset_name))
             Spacer(Modifier.height(12.dp))
-            SmallField(vm.workingPreset.instruction, { value -> vm.updatePreset { it.copy(instruction = value.take(4000)) } }, "补充翻译要求", singleLine = false)
-            Text("${languageName(vm.workingPreset.target)} · ${vm.activeModel.name}\n${vm.workingPreset.context.label()}", fontSize = 11.sp, lineHeight = 20.sp, color = Ink.Muted, modifier = Modifier.padding(top = 13.dp))
-            if (vm.data.presets.size == 1) Text("至少保留一个预设。", color = Ink.Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 12.dp))
-        } }, confirmButton = { TextButton(onClick = dismiss) { Text("完成") } },
-        dismissButton = { TextButton(onClick = { deleting = true }, enabled = vm.data.presets.size > 1) { Text("删除预设", color = if (vm.data.presets.size > 1) Color(0xFFAD6C67) else Ink.Muted) } })
-    if (deleting) ConfirmDialog("删除这个预设？", "它的历史、上下文和草稿将从本机删除。", { deleting = false }) { vm.deletePreset(owner); deleting = false; dismiss() }
+            SmallField(vm.workingPreset.instruction, { value -> vm.updatePreset { it.copy(instruction = value.take(4000)) } }, ui(R.string.instruction), singleLine = false)
+            Text("${ui.lang(vm.workingPreset.target)} · ${ui.name(vm.activeModel)}\n${ui.context(vm.workingPreset.context)}", fontSize = 11.sp, lineHeight = 20.sp, color = Ink.Muted, modifier = Modifier.padding(top = 13.dp))
+            if (vm.data.presets.size == 1) Text(ui(R.string.one_preset), color = Ink.Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 12.dp))
+        } }, confirmButton = { TextButton(onClick = dismiss) { Text(ui(R.string.done)) } },
+        dismissButton = { TextButton(onClick = { deleting = true }, enabled = vm.data.presets.size > 1) { Text(ui(R.string.delete_preset), color = if (vm.data.presets.size > 1) Color(0xFFAD6C67) else Ink.Muted) } })
+    if (deleting) ConfirmDialog(ui(R.string.delete_ask), ui(R.string.delete_what), { deleting = false }) { vm.deletePreset(owner); deleting = false; dismiss() }
 }

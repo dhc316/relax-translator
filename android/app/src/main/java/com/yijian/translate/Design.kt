@@ -13,7 +13,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawBehind
@@ -70,12 +69,14 @@ fun Modifier.softShadow(radius: Dp = 28.dp, strength: Float = .10f, extent: Dp =
 }
 
 @Composable fun BrandMark(modifier: Modifier = Modifier) {
-    Image(painterResource(R.drawable.ic_brand), contentDescription = stringResource(R.string.app_name), modifier = modifier)
+    val ui = LocalUi.current
+    Image(painterResource(R.drawable.ic_brand), contentDescription = ui(R.string.app_name), modifier = modifier)
 }
 
 @Composable fun BrandTitle(modifier: Modifier = Modifier) {
-    Text(stringResource(R.string.app_name), modifier = modifier, fontFamily = FontFamily.SansSerif,
-        fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.Normal,
+    val ui = LocalUi.current
+    Text(ui(R.string.app_name), modifier = modifier, fontFamily = FontFamily.SansSerif,
+        fontSize = if (ui.language == "en") 19.sp else 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.Normal,
         letterSpacing = .25.sp, color = Color(0xFF2D3448), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 

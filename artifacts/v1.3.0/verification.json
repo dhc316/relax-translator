@@ -1,54 +1,56 @@
 {
   "name": "轻松翻译",
   "englishName": "Relax Translator",
-  "version": "1.2.0",
-  "versionCode": 11,
-  "generatedAt": "2026-11-30T11:15:38.085248+08:00",
+  "version": "1.3.0",
+  "versionCode": 12,
+  "generatedAt": "2026-12-27T12:22:39.698564+08:00",
   "applicationId": "com.yijian.translate",
   "applicationIdPreservedForUpgrade": true,
   "minimumAndroidApi": 26,
   "targetAndroidApi": 35,
   "apk": {
-    "file": "relax-translator-v1.2.0.apk",
-    "sha256": "4dc986da0660fa22efddc923782b248f5754cbd9d580a17ea073b98813061458",
-    "bytes": 1805274,
+    "file": "relax-translator-v1.3.0.apk",
+    "sha256": "f2fac5122a9d31199ef47cd9e4e210b56830e1bbe76ab180bf25f4279e7c6c2f",
+    "bytes": 1971394,
     "sameSigningKey": true
   },
   "source": {
-    "file": "relax-translator-v1.2.0-source.zip",
-    "sha256": "52be3ab2e7e3062bc6e4d62163192876ea7e43715448db4d30f504e21d21af9b",
-    "files": 122,
+    "file": "relax-translator-v1.3.0-source.zip",
+    "sha256": "328919a6afd9916d6f30f1e185ff1fde14f36db6da826fa651694d42e686c41a",
+    "files": 142,
     "personalReferencesAndCredentialsExcluded": true
   },
   "unitTests": {
-    "tests": 86,
+    "tests": 95,
     "failures": 0,
     "errors": 0,
     "skipped": 0
   },
   "androidFlowTests": {
-    "tests": 28,
+    "tests": 31,
     "failures": 0,
     "errors": 0,
     "skipped": 0
   },
   "lint": {
     "errors": 0,
-    "warnings": 21
+    "warnings": 20
   },
   "releaseSmokeChecks": {
     "android11": {
-      "version": "1.2.0",
-      "versionCode": 11,
-      "apkSha256": "4dc986da0660fa22efddc923782b248f5754cbd9d580a17ea073b98813061458",
+      "version": "1.3.0",
+      "versionCode": 12,
+      "apkSha256": "f2fac5122a9d31199ef47cd9e4e210b56830e1bbe76ab180bf25f4279e7c6c2f",
       "android": "11",
       "passed": true,
       "upgrade": {
-        "from": "1.1.0",
+        "from": "1.2.0",
         "originalTranslation": "能给我一点时间吗？我想把这件事做好。",
         "preset_and_history_preserved": true
       },
       "checks": [
+        "English settings and voice options",
+        "Japanese persists after restart",
         "signed release installed",
         "new app name on home and sidebar",
         "translation mark rendered in UI",
@@ -61,17 +63,19 @@
       ]
     },
     "android15": {
-      "version": "1.2.0",
-      "versionCode": 11,
-      "apkSha256": "4dc986da0660fa22efddc923782b248f5754cbd9d580a17ea073b98813061458",
+      "version": "1.3.0",
+      "versionCode": 12,
+      "apkSha256": "f2fac5122a9d31199ef47cd9e4e210b56830e1bbe76ab180bf25f4279e7c6c2f",
       "android": "15",
       "passed": true,
       "upgrade": {
-        "from": "1.1.0",
+        "from": "1.2.0",
         "originalTranslation": "能给我一点时间吗？我想把这件事做好。",
         "preset_and_history_preserved": true
       },
       "checks": [
+        "English settings and voice options",
+        "Japanese persists after restart",
         "signed release installed",
         "new app name on home and sidebar",
         "translation mark rendered in UI",
@@ -85,48 +89,68 @@
     }
   },
   "productScreenshots": {
-    "version": "1.2.0",
-    "android": "15",
+    "version": "1.3.0",
+    "android": "11",
     "passed": true,
     "actualScreenshots": true,
     "providerRequests": false,
-    "apkSha256": "4dc986da0660fa22efddc923782b248f5754cbd9d580a17ea073b98813061458",
+    "apkSha256": "f2fac5122a9d31199ef47cd9e4e210b56830e1bbe76ab180bf25f4279e7c6c2f",
     "screenshots": {
+      "home-en": {
+        "file": "docs/assets/screenshots/home-en.png",
+        "sha256": "ef4cf5a404156c5f6f3f412ba8d959673d6782867d6d422b5badf7d4a48d126f"
+      },
+      "detail-en": {
+        "file": "docs/assets/screenshots/detail-en.png",
+        "sha256": "0d289fb3da876977e4298709f02e34559a211defe50f7f1dfd5c36a7065b9e66"
+      },
+      "settings-ja": {
+        "file": "docs/assets/screenshots/settings-ja.png",
+        "sha256": "742434de4d42c8ba373478983747d72f9d2fec112d6524b7d7f6aa2f0c053aee"
+      },
+      "detail-ja": {
+        "file": "docs/assets/screenshots/detail-ja.png",
+        "sha256": "9b182c0fb5d610d5fb5db20014679d525ad6594811acd527dc18ad3e6d782b75"
+      },
+      "voices": {
+        "file": "docs/assets/screenshots/voices.png",
+        "sha256": "a7a8ef3e77a7538576a551e2f75afe02a19de35e5f22d22775b0a232d1493799"
+      },
       "reasoning": {
         "file": "docs/assets/screenshots/reasoning.png",
-        "sha256": "1b912f069f0104e59151654b7adeb82551901e26aa157c2d52edda9ea33cc2d2"
+        "sha256": "85a484f03f9e68d59c70e21109994e34911d0d06957c0cfa3d793be4bf626927"
       },
       "extras": {
         "file": "docs/assets/screenshots/extras.png",
-        "sha256": "637cfcd03feb27c5c2d2399a1800c0939b293d6047941dd4b9449f1b828f4768"
+        "sha256": "dfaacd5d6b553c5f39c18fdda26fb748cc942f0d1bc8c53503f76e1c5bc1eac1"
       },
       "home": {
         "file": "docs/assets/screenshots/home.png",
-        "sha256": "e705327c9c8070826138765c6365a39710c7ab7d0631ebedb3a1ad49caf0da1d"
+        "sha256": "948f3b15951301a4ea70404bab088669adc83e64a8f0e61acc75b53b487eba00"
       },
       "translation": {
         "file": "docs/assets/screenshots/translation.png",
-        "sha256": "97115197f7a9701f4c08df95de3d9cdcfdc126a9d2a68577a60ac7eb64470730"
+        "sha256": "cacd82e83e8b7cb838db9d2255a9d3578fe63474347e64063d966ab006998e03"
       },
       "vocabulary": {
         "file": "docs/assets/screenshots/vocabulary.png",
-        "sha256": "a621af4ccf4a63fdae4767f18558a57f7e14623d84057670cff7323e411e8e6f"
+        "sha256": "ccd469a6f8218a314bdb3f4323cc1b3f784fd5c8a3063775d4f3abeb31f46e3d"
       },
       "japanese": {
         "file": "docs/assets/screenshots/japanese.png",
-        "sha256": "a24e61082354c123040180385d3224d83a761f0cbb8969f135ac4844fcaea05f"
+        "sha256": "3f293d66ac6ca06778527dac71e71d2023160da4553ffca4d8f3c412e8dc95e1"
       },
       "context": {
         "file": "docs/assets/screenshots/context.png",
-        "sha256": "813e37234af3a98c6a1161804f17638ee6fa179f30105805da6c243c295f85b4"
+        "sha256": "9d8f8b76c1ff96271634aa6cd56ab9ad532d347c1656b37253e5157a1c8507dc"
       },
       "settings": {
         "file": "docs/assets/screenshots/settings.png",
-        "sha256": "10f57854242c197f03fedae182a6179e610fcf40ffb762060096e8a490d29bb9"
+        "sha256": "065792e7f1d9886175c8c92d0accdf4ac2d1bf577f0ca49e93b16776d2d9a593"
       },
       "models": {
         "file": "docs/assets/screenshots/models.png",
-        "sha256": "10a8211c69bd7c367b5be33fcbc5f19580e2d0def88f1e5f8d315c3e92945c20"
+        "sha256": "26ee5c599a706947ff890bff5052974c15e42bb17ce845db4fa6ba0becad3008"
       }
     }
   },

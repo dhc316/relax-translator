@@ -1,15 +1,17 @@
 {
-  "version": "1.2.0",
-  "versionCode": 11,
-  "apkSha256": "4dc986da0660fa22efddc923782b248f5754cbd9d580a17ea073b98813061458",
+  "version": "1.3.0",
+  "versionCode": 12,
+  "apkSha256": "f2fac5122a9d31199ef47cd9e4e210b56830e1bbe76ab180bf25f4279e7c6c2f",
   "android": "15",
   "passed": true,
   "upgrade": {
-    "from": "1.1.0",
+    "from": "1.2.0",
     "originalTranslation": "能给我一点时间吗？我想把这件事做好。",
     "preset_and_history_preserved": true
   },
   "checks": [
+    "English settings and voice options",
+    "Japanese persists after restart",
     "signed release installed",
     "new app name on home and sidebar",
     "translation mark rendered in UI",

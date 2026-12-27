@@ -33,7 +33,7 @@ class AppJourneyTest {
     private var scenario: ActivityScenario<MainActivity>? = null
     private fun launch(data: AppData = AppData()) {
         instrumentation.waitForIdleSync()
-        AppStore(context).save(data)
+        AppStore(context).save(if (data.uiLanguage == "system") data.copy(uiLanguage = "zh") else data)
         scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         compose.waitForIdle()
         compose.waitUntil(15000) { compose.onAllNodesWithTag("presetStack", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
@@ -781,5 +781,67 @@ class AppJourneyTest {
             assertNull(AppStore(context).load().draftImage)
             assertNotNull(AppStore(context).load().drafts["p"]?.image)
         } finally { server.shutdown() }
+    }
+
+    @Test fun languagePickerLocalizesImmediatelyAndSurvivesRestart() {
+        val p = Preset("a", automaticName = 0, target = "ja")
+        launch(AppData(presets = listOf(p), draft = "unchanged"))
+        compose.onNodeWithContentDescription("打开菜单").performClick()
+        compose.onNodeWithContentDescription("打开设置").performClick()
+        compose.onNodeWithText("界面语言").performClick()
+        compose.onNodeWithTag("language-en").performClick()
+        compose.onNodeWithText("App language").assertIsDisplayed()
+        compose.onNodeWithText("Voice settings").assertIsDisplayed()
+        compose.onNodeWithText("Add translation model").performScrollTo().performClick()
+        compose.onNodeWithText("API key").assertExists()
+        compose.onNodeWithContentDescription("Close model settings").performClick()
+        compose.onNodeWithText("App language").performScrollTo().performClick()
+        compose.onNodeWithTag("language-ja").performClick()
+        compose.onNodeWithText("表示言語").assertIsDisplayed()
+        compose.waitUntil(10000) { AppStore(context).load().uiLanguage == "ja" }
+        scenario?.close()
+        launch(AppStore(context).load())
+        // The closed navigation drawer also owns a brand title outside the viewport.
+        val titles = compose.onAllNodesWithText("らくらく翻訳")
+        assertTrue(titles.fetchSemanticsNodes().indices.any { titles[it].isDisplayed() })
+        compose.onNodeWithText("unchanged").assertExists()
+        compose.onNodeWithText("日本語").assertExists()
+        compose.onNodeWithText("追加情報").performClick()
+        compose.onNodeWithText("発音と読み方").assertExists()
+    }
+
+    @Test fun voiceControlsAndTranslatedOnlyAudioButtons() {
+        launch(AppData(uiLanguage = "en", presets = listOf(Preset("x", extraContent = ExtraContent(enabled = false)))))
+        compose.onNodeWithContentDescription("Open menu").performClick()
+        compose.onNodeWithContentDescription("Open settings").performClick()
+        compose.onNodeWithText("Voice settings").performClick()
+        compose.onNodeWithText("Speech rate").assertExists()
+        for (lang in voiceSamples.keys) compose.onNodeWithTag("preview-$lang").assertExists()
+        compose.onNodeWithTag("speechRate").performTouchInput { click(percentOffset(.8f, .5f)) }
+        compose.waitUntil(10000) { AppStore(context).load().speech.rate > 1f }
+        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Japanese readings").performClick()
+        compose.onNodeWithContentDescription("Translate").performClick()
+        compose.waitUntil(10000) { compose.onAllNodesWithText(SAMPLE_JAPANESE).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Read source aloud").assertExists()
+        compose.onNodeWithContentDescription("Read translation aloud").assertExists()
+        compose.onNodeWithTag("readingsSection").assertDoesNotExist()
+    }
+
+    @Test fun localizedResourcesAreIndependentOfSystemLanguage() {
+        val english = UiStrings(context, "en")
+        val japanese = UiStrings(context, "ja")
+        val chinese = UiStrings(context, "zh")
+        assertEquals("Settings", english(R.string.settings))
+        assertEquals("設定", japanese(R.string.settings))
+        assertEquals("设置", chinese(R.string.settings))
+        assertEquals("Everyday", english.name(Preset(automaticName = 0)))
+        assertEquals("日常翻译", english.name(Preset(name = "日常翻译")))
+        assertEquals("英語", japanese.lang("en"))
+        for (section in ExtraSection.entries) {
+            assertNotEquals(chinese.section(section), english.section(section))
+            assertNotEquals(chinese.section(section, true), japanese.section(section, true))
+        }
     }
 }

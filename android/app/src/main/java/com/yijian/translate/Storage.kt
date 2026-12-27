@@ -26,7 +26,7 @@ class AppStore(private val context: Context) {
         private set
 
     fun load(): AppData = synchronized(stateLock) {
-        if (!file.baseFile.exists()) return@synchronized AppData()
+        if (!file.baseFile.exists()) return@synchronized AppData(presets = listOf(Preset(automaticName = 0)))
         try { AppData.from(JSONObject(file.openRead().bufferedReader().use { it.readText() })) }
         catch (_: Exception) {
             file.baseFile.copyTo(File(context.filesDir, "state-recovery-${System.currentTimeMillis()}.json"))
@@ -91,7 +91,7 @@ class AppStore(private val context: Context) {
         }
         val rotated = if (matrix.isIdentity) bitmap else Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
         val scale = minOf(1f, 1800f / maxOf(rotated.width, rotated.height))
-        val resized = if (scale == 1f) rotated else Bitmap.createScaledBitmap(rotated, (rotated.width * scale).toInt(), (rotated.height * scale).toInt(), true)
+        val resized = if (scale == 1f) rotated else Bitmap.createScaledBitmap(rotated, (rotated.width * scale).toInt().coerceAtLeast(1), (rotated.height * scale).toInt().coerceAtLeast(1), true)
         val directory = File(context.filesDir, "attachments").apply { mkdirs() }
         val destination = File(directory, "${newId()}.jpg")
         destination.outputStream().use { output -> check(resized.compress(Bitmap.CompressFormat.JPEG, 88, output)) }
@@ -102,7 +102,7 @@ class AppStore(private val context: Context) {
     }
 
     fun cleanAttachments(data: AppData) {
-        val referenced = data.records.mapNotNull { it.request.image }.toSet() + listOfNotNull(data.draftImage)
+        val referenced = data.records.mapNotNull { it.request.image }.toSet() + listOfNotNull(data.draftImage) + data.drafts.values.mapNotNull { it.image }
         File(context.filesDir, "attachments").listFiles()?.filter { it.absolutePath !in referenced }?.forEach { it.delete() }
     }
 }

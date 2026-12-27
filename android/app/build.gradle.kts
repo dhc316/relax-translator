@@ -14,12 +14,14 @@ val releaseSigning = Properties().apply {
 android {
     namespace = "com.yijian.translate"
     compileSdk = 35
+    // Users can switch languages independently of the device locale.
+    bundle { language { enableSplit = false } }
     defaultConfig {
         applicationId = "com.yijian.translate"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "1.2.0"
+        versionCode = 12
+        versionName = "1.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true; buildConfig = true }

@@ -87,10 +87,10 @@ class TranslationClient(private val client: OkHttpClient = OkHttpClient.Builder(
                                     }
                                     val source = response.body?.source() ?: throw IllegalStateException("模型没有返回正文")
                                     val sse = response.header("Content-Type").orEmpty().contains("text/event-stream", true) ||
-                                        source.peek().readUtf8Line()?.trimStart()?.removePrefix("\uFEFF")?.let { it.startsWith("data:") || it.startsWith(":") || it.startsWith("event:") } == true
+                                        source.looksLikeSse()
                                     val parsed = if (sse) readChatStream(source, apiKey) { partial ->
                                         if (continuation.isActive && !translationOnly) updates.trySend(prepare(partial, snapshot, false, false))
-                                    } else parseResponse(source.readUtf8())
+                                    } else parseResponse(source.readUtf8(), apiKey)
                                     if (continuation.isActive) continuation.resume(prepare(parsed, snapshot, translationOnly, true))
                                 } catch (error: Exception) {
                                     val safe = if (error is IOException) IOException(if (error is java.net.SocketTimeoutException) "接收超时，已收到的内容仍会保留。" else "连接已中断，已收到的内容仍会保留。", error) else error
@@ -112,7 +112,7 @@ class TranslationClient(private val client: OkHttpClient = OkHttpClient.Builder(
 }
 
 const val SAMPLE_SOURCE = "Could you give me a moment? I want to get this right."
-fun demo(snapshot: RequestSnapshot): Translation = demoComplete(snapshot).withExtras(snapshot.preset.extras)
+fun demo(snapshot: RequestSnapshot): Translation = demoComplete(snapshot).localizedDemo(snapshot).withExtras(snapshot.preset.extras)
 private fun demoComplete(snapshot: RequestSnapshot): Translation {
     val target = snapshot.preset.target
     val source = snapshot.source.trim()

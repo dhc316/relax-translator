@@ -5,44 +5,71 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
-import java.util.Locale
 
-class SpeechController(context: Context, private val notify: (String) -> Unit) {
+class SpeechController(context: Context, private val ui: UiStrings, private val notify: (String) -> Unit) {
     private val main = Handler(Looper.getMainLooper())
-    private var ready = false
     private var closed = false
+    private var lastId: String? = null
+    var ready by mutableStateOf<Boolean?>(null)
+        private set
+    var voices by mutableStateOf<List<Voice>>(emptyList())
+        private set
     var speaking by mutableStateOf(false)
         private set
-    private val engine = TextToSpeech(context.applicationContext) { status -> main.post { if (!closed) ready = status == TextToSpeech.SUCCESS } }
-    init {
+    private val engine: TextToSpeech = TextToSpeech(context.applicationContext) { status ->
+        main.post { if (!closed) initialize(status) }
+    }
+    private fun initialize(status: Int) {
+        ready = status == TextToSpeech.SUCCESS
+        if (ready != true) return
+        voices = runCatching { engine.voices.orEmpty().filter {
+            !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
+        }.sortedWith(compareBy({ it.locale.toLanguageTag() }, { it.name })) }.getOrDefault(emptyList())
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(id: String?) { main.post { if (!closed) speaking = true } }
-            override fun onDone(id: String?) { main.post { if (!closed && !engine.isSpeaking) speaking = false } }
-            @Deprecated("Platform callback") override fun onError(id: String?) { main.post { if (!closed) { speaking = false; notify("系统朗读失败，请检查该语言的语音包。") } } }
+            override fun onStart(id: String?) = Unit
+            override fun onDone(id: String?) { main.post { if (!closed && id == lastId) { speaking = false; lastId = null } } }
+            @Deprecated("Platform callback") override fun onError(id: String?) {
+                main.post { if (!closed && id != null && id.substringBefore(':') == lastId?.substringBefore(':')) {
+                    stop(); notify(ui(R.string.tts_error))
+                } }
+            }
         })
     }
-    fun speak(text: String, language: String) {
-        if (!ready) { notify("系统语音服务尚未就绪，请确认手机已安装文字转语音服务。") ; return }
-        val code = when (language) { "日语", "jp" -> "ja"; "中文", "zh" -> "zh-CN"; "英语" -> "en"; else -> language }
-            .ifBlank { if (text.any { it in '\u3040'..'\u30ff' }) "ja" else if (text.any { it in '\u4e00'..'\u9fff' }) "zh-CN" else "en" }
-        val locale = Locale.forLanguageTag(code)
-        if (engine.isLanguageAvailable(locale) < TextToSpeech.LANG_AVAILABLE) { notify("系统未安装${languageName(code)}语音，可在手机的文字转语音设置中添加。") ; return }
-        engine.language = locale
-        engine.setSpeechRate(.88f)
+
+    fun speak(text: String, language: String, options: SpeechOptions) {
+        if (closed || text.isBlank()) return
+        if (ready != true) { notify(ui(if (ready == null) R.string.tts_wait else R.string.tts_fail)); return }
+        stop()
+        val locale = speechLocale(language, text)
+        val candidates = voices.filter { it.locale.language == locale.language }
+        val choice = candidates.find { it.name == options.voices[locale.language] }
+            ?: candidates.find { it.locale.country == locale.country } ?: candidates.firstOrNull()
+        val status = if (choice != null) engine.setVoice(choice) else engine.setLanguage(locale)
+        if (status < 0) { notify(ui(R.string.tts_missing, locale.getDisplayLanguage(ui.locale))); return }
+        if (engine.setSpeechRate(options.rate) == TextToSpeech.ERROR) { notify(ui(R.string.tts_error)); return }
         val id = newId()
-        text.chunked(TextToSpeech.getMaxSpeechInputLength()).forEachIndexed { index, part ->
-            if (engine.speak(part, if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "$id-$index") == TextToSpeech.ERROR) notify("系统暂时无法朗读这段文字。")
+        val parts = speechChunks(text, TextToSpeech.getMaxSpeechInputLength())
+        lastId = "$id:${parts.lastIndex}"
+        speaking = true
+        parts.forEachIndexed { index, part ->
+            val mode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+            if (engine.speak(part, mode, null, "$id:$index") == TextToSpeech.ERROR) {
+                stop(); notify(ui(R.string.tts_error)); return
+            }
         }
     }
-    fun stop() { engine.stop(); speaking = false }
-    fun close() { closed = true; engine.stop(); engine.shutdown() }
+    fun stop() { lastId = null; speaking = false; engine.stop() }
+    fun close() { closed = true; stop(); engine.shutdown() }
 }
 
 @Composable fun rememberSpeech(notify: (String) -> Unit): SpeechController {
     val context = LocalContext.current
-    val controller = remember(context) { SpeechController(context, notify) }
+    val ui = LocalUi.current
+    val currentNotify by rememberUpdatedState(notify)
+    val controller = remember(context, ui) { SpeechController(context, ui) { currentNotify(it) } }
     DisposableEffect(controller) { onDispose { controller.close() } }
     return controller
 }

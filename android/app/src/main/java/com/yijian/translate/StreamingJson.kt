@@ -75,13 +75,15 @@ private class JsonPrefix(private val text: String) {
 class StreamingJson {
     private val buffer = StringBuilder()
     private var previous: Translation? = null
+    var startedObject = false
+        private set
     var complete: Boolean = false
         private set
     val content get() = buffer.toString()
     fun append(delta: String): Translation? {
         require(buffer.length + delta.length <= 1_048_576) { "模型回复过长，已停止接收" }
         buffer.append(delta)
-        if (delta.none { it in "\"}]," }) return null
+        if (delta.none { it in "\"{}]," }) return null
         val raw = buffer.toString()
         var start = raw.indexOf('{')
         val think = raw.indexOf("<think>", ignoreCase = true)
@@ -91,6 +93,7 @@ class StreamingJson {
             start = raw.indexOf('{', end + 8)
         }
         if (start < 0) return null
+        startedObject = true
         val prefix = JsonPrefix(raw).value(start) ?: return null
         val json = prefix.data as? JSONObject ?: return null
         complete = prefix.complete

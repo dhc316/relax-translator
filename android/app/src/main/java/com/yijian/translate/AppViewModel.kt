@@ -67,7 +67,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            for ((next, removePaths) in saveQueue) {
+            for (first in saveQueue) {
+                // Coalesce queued snapshots, but keep every attachment cleanup candidate.
+                var next = first.first
+                val removePaths = first.second.toMutableSet()
+                while (true) {
+                    val queued = saveQueue.tryReceive().getOrNull() ?: break
+                    next = queued.first
+                    removePaths.addAll(queued.second)
+                }
                 try {
                     store.save(next)
                     if (removePaths.isNotEmpty()) {
@@ -111,13 +119,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun beginNewPreset() { selectPreset(data.presets.size); deckRequest++ }
     fun choosePreset(id: String) { data.presets.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let(::selectPreset); deckRequest++ }
     fun createPreset() {
-        val preset = workingPreset.copy(id = newId(), name = "预设 ${data.presets.size + 1}")
+        val preset = workingPreset.copy(id = newId(), name = "预设 ${data.presets.size + 1}", automaticName = data.presets.size + 1)
         workingPreset = preset
         persist(data.copy(presets = data.presets + preset, selectedPreset = preset.id, draft = "", draftImage = null))
     }
     fun savePreset(name: String = workingPreset.name, instruction: String = workingPreset.instruction) {
         val saved = workingPreset.copy(id = if (workingPreset.id == "new") newId() else workingPreset.id,
-            name = name.trim().take(24).ifBlank { "我的预设" }, instruction = instruction.trim().take(4000))
+            automaticName = null, name = name.trim().take(24).ifBlank { "我的预设" }, instruction = instruction.trim().take(4000))
         val exists = data.presets.any { it.id == saved.id }
         workingPreset = saved
         persist(data.copy(presets = if (exists) data.presets.map { if (it.id == saved.id) saved else it } else data.presets + saved, selectedPreset = saved.id))
@@ -133,6 +141,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             drafts = data.drafts - id, draft = draft.text, draftImage = draft.image), clean = true)
     }
     fun favorites(values: List<String>) { persist(data.copy(favorites = values.distinct())) }
+    private val language get() = resolveLanguage(data.uiLanguage, getApplication<Application>().resources.configuration.locales[0].language)
+    fun setLanguage(value: String) { if (value in uiLanguages) persist(data.copy(uiLanguage = value)) }
+    fun setSpeech(value: SpeechOptions) { persist(data.copy(speech = value)) }
     fun setFontScale(value: Float) { persist(data.copy(fontScale = value)) }
     fun clearNotice() { notice = null }
     fun showNotice(text: String) { notice = text }
@@ -166,9 +177,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val preset = data.presets.find { it.id == request.preset.id } ?: request.preset
         val model = data.models.find { it.id == preset.modelId } ?: ModelConfig.demo
         if (detailInput.isBlank() && detailImage == null) return
+        if (detailInput.length > 30000) { notice = "单次文字请控制在 30000 字符以内"; return }
         if (detailImage != null && !model.vision) { notice = "当前模型未启用图片支持"; return }
         val context = selectPresetContext(data.records.filterNot { it.id == detailRecordId }, preset.id, preset.context, System.currentTimeMillis())
-        perform(RequestSnapshot(preset.id, detailInput.trim(), detailImage, preset, model, context.entries, contextTrimmed = context.trimmed))
+        perform(RequestSnapshot(preset.id, detailInput.trim(), detailImage, preset, model, context.entries, contextTrimmed = context.trimmed, explanationLanguage = language))
     }
     fun newSession() {
         closeDetail()
@@ -200,7 +212,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 if (data.presets.none { it.id == owner }) { File(path).delete(); return@launch }
                 val draft = data.drafts[owner] ?: PresetDraft(if (workingPreset.id == owner) data.draft else "")
                 persist(data.copy(draftImage = if (workingPreset.id == owner) path else data.draftImage,
-                    drafts = data.drafts + (owner to draft.copy(image = path))))
+                    drafts = data.drafts + (owner to draft.copy(image = path))), clean = true)
             } catch (error: Exception) { notice = error.message ?: "图片读取失败" }
             finally { importingImage = false }
         }
@@ -251,10 +263,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (data.draft.length > 30000) { notice = "单次文字请控制在 30000 字符以内"; return }
         if (data.draftImage != null && !activeModel.vision) { notice = "当前模型未启用图片支持，请选择视觉模型"; return }
         val selected = selectPresetContext(data.records, workingPreset.id, workingPreset.context, System.currentTimeMillis())
-        val snapshot = RequestSnapshot(sessionId, data.draft.trim(), data.draftImage, workingPreset.copy(), activeModel.copy(), selected.entries, contextTrimmed = selected.trimmed)
+        val snapshot = RequestSnapshot(sessionId, data.draft.trim(), data.draftImage, workingPreset.copy(), activeModel.copy(), selected.entries, contextTrimmed = selected.trimmed, explanationLanguage = language)
         perform(snapshot)
     }
-    fun retry() { if (!busy) lastRequest?.let(::perform) }
+    fun retry() {
+        val snapshot = lastRequest ?: return
+        if (busy) return
+        // Never pair an old endpoint with the current key after a model edit.
+        if (!snapshot.model.isDemo && data.models.none { it == snapshot.model }) {
+            notice = "模型配置已变更，请点击重新翻译。"
+            return
+        }
+        perform(snapshot)
+    }
     fun cancel() {
         val partial = data.records.find { it.id == activeRecordId && it.analysisState in listOf("pending", "streaming") }
         requestGeneration++; translationJob?.cancel(); busy = false; activeRecordId = null

@@ -34,17 +34,17 @@ private fun contentText(value: Any?): String = when (value) {
     else -> ""
 }
 
-fun parseResponse(body: String): Translation {
+fun parseResponse(body: String, apiKey: String = ""): Translation {
     val root = runCatching { JSONObject(body) }.getOrElse {
         throw IllegalStateException("接口没有返回有效 JSON，请检查地址是否为兼容的聊天接口")
     }
     // Accept direct structured payloads as well as compatible chat completion envelopes.
     if (root.alias("translation", "translated_text", "译文") != null) return parseModelContent(root.toString())
     val choice = root.optJSONArray("choices")?.optJSONObject(0)
-        ?: throw IllegalStateException(root.optJSONObject("error")?.text("message")?.take(240) ?: "响应缺少 choices，请检查接口协议")
+        ?: throw IllegalStateException(root.optJSONObject("error")?.text("message")?.redacted(apiKey)?.take(240) ?: "响应缺少 choices，请检查接口协议")
     val message = choice.optJSONObject("message") ?: throw IllegalStateException("响应缺少 message")
     val content = contentText(message.opt("content"))
-    if (content.isBlank()) throw IllegalStateException(message.text("refusal").ifBlank { "模型没有返回正文；可提高输出长度后重试" })
+    if (content.isBlank()) throw IllegalStateException(message.text("refusal").redacted(apiKey).ifBlank { "模型没有返回正文；可提高输出长度后重试" })
     val result = parseModelContent(content)
     return if (choice.optString("finish_reason") == "length") result.copy(warning =
         listOf("模型达到输出长度限制，已保留可恢复的译文，解析可能不完整。", result.warning).filter(String::isNotBlank).joinToString("\n")) else result
@@ -77,8 +77,20 @@ private fun closeTruncatedJson(text: String): String {
     return out.toString()
 }
 
+private fun String.redacted(key: String) = if (key.isBlank()) this else replace(key, "[redacted]")
+
+private fun withoutThinking(content: String): String {
+    var text = content.trim().removePrefix("\uFEFF").trimStart()
+    while (text.startsWith("<think>", ignoreCase = true)) {
+        val end = text.indexOf("</think>", ignoreCase = true)
+        if (end < 0) return ""
+        text = text.substring(end + 8).trimStart()
+    }
+    return text
+}
+
 private fun structured(text: String): Pair<JSONObject, Boolean>? {
-    val cleaned = text.trim().removePrefix("\uFEFF").replace(Regex("(?is)<think>.*?</think>"), "").trim()
+    val cleaned = text.trim()
     val decoded = runCatching { JSONTokener(cleaned).nextValue() }.getOrNull()
     if (decoded is JSONObject) return decoded to false
     if (decoded is String && decoded != cleaned && decoded.contains('{')) structured(decoded)?.let { return it }
@@ -101,14 +113,16 @@ private fun unwrap(value: JSONObject, allowEmptyTranslation: Boolean = false): J
 }
 
 fun parseModelContent(content: String, allowEmptyTranslation: Boolean = false): Translation {
-    val pair = structured(content)
+    val answer = withoutThinking(content)
+    check(answer.isNotBlank()) { "模型没有返回正文" }
+    val pair = structured(answer)
     if (pair == null) {
         // Complete translation strings survive even when later fields contain malformed JSON.
         val recovered = Regex("\"(?:translation|translated_text|translatedText|译文)\"\\s*:\\s*(\"(?:\\\\.|[^\"\\\\])*\")")
-            .find(content)?.groupValues?.get(1)?.let { runCatching { JSONTokener(it).nextValue() as? String }.getOrNull() }
+            .find(answer)?.groupValues?.get(1)?.let { runCatching { JSONTokener(it).nextValue() as? String }.getOrNull() }
         if (!recovered.isNullOrBlank()) return Translation(recovered, warning = "回复格式不完整，已恢复译文；其他解析未能读取。")
-        if (content.trim().startsWith("{") || content.contains("\"translation\"")) throw IllegalStateException("模型回复结构不完整，未能读取译文。请提高最大输出长度后重试。")
-        val plain = content.trim().replace(Regex("^```(?:\\w+)?\\s*|\\s*```$"), "").trim()
+        if (answer.trim().startsWith("{") || answer.contains("\"translation\"")) throw IllegalStateException("模型回复结构不完整，未能读取译文。请提高最大输出长度后重试。")
+        val plain = answer.trim().replace(Regex("^```(?:\\w+)?\\s*|\\s*```$"), "").trim()
         return Translation(plain, warning = "模型返回了纯文本译文，未提供结构化解析。")
     }
     val json = unwrap(pair.first, allowEmptyTranslation)
