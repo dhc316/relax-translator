@@ -10,7 +10,7 @@ Translate a sentence or a screenshot with your preferred language model. See the
 
 [**Download the APK**](https://github.com/dhc316/relax-translator/releases/latest) · [Quick start](#quick-start) · [Build](#build) · [Handoff (中文)](docs/HANDOFF.md)
 
-Android 8.0+ · Kotlin · Jetpack Compose · 简体中文 / English / 日本語
+Android 8.0+ · Kotlin · Jetpack Compose · 简体中文 / English / 日本語 · [CC BY-NC-SA 4.0](LICENSE)
 
 </div>
 
@@ -61,3 +61,12 @@ Open `android/` in Android Studio with Android SDK 35 and JDK 17+ (tested with 2
 ```
 
 Tools live in `.local/`. Debug APK: `android/app/build/outputs/apk/debug/app-debug.apk`. The official signing key is not included. A local debug build cannot update the official APK in place. For the 1.3.1 validation details see [the report](artifacts/v1.3.1/verification.json).
+
+## License
+
+This project is licensed under **[CC BY-NC-SA 4.0 (Attribution-NonCommercial-ShareAlike 4.0 International)](LICENSE)**:
+
+- **Free to use**: Free to download, study, modify and share for non-commercial purposes.
+- **Non-Commercial**: Commercial use is prohibited without prior written permission from the author.
+- **Attribution**: You must credit the original author and link back to `https://github.com/dhc316/relax-translator`.
+- **ShareAlike**: Any modified or derivative work distributed publicly must remain open source under the same CC BY-NC-SA 4.0 license.

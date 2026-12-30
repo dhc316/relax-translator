@@ -13,6 +13,7 @@
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-526BC0?style=flat-square)
 ![Kotlin · Compose](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7E70C8?style=flat-square)
 ![LLM 翻译](https://img.shields.io/badge/LLM-Translation-5B8C83?style=flat-square)
+[![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey?style=flat-square)](LICENSE)
 
 [**下载 APK**](https://github.com/dhc316/relax-translator/releases/latest) · [界面预览](#界面预览) · [使用说明](docs/使用说明.md) · [构建与验证](docs/开发与验证.md)
 
@@ -107,3 +108,12 @@ Windows PowerShell 7 用户也可以在安装 Python 与 JDK 后运行：
 当前版本 **1.3.1**：修复 OpenAI 流式空值拒答误判、多段思考块过滤、异常结束保护、单条坏记录容错、图片与状态竞态、TTS 回调复位、滚动性能及正式包 HTTPS / 隐私备份加固。
 
 [验证摘要](artifacts/v1.3.1/verification.json) · [1.3.1 更新说明](docs/1.3.1更新说明.md) · [开发交接文档](docs/HANDOFF.md)
+
+## 开源协议
+
+本项目采用 **[CC BY-NC-SA 4.0（署名-非商业性使用-相同方式共享 4.0 国际）](LICENSE)** 协议开源：
+
+- **自由使用**：允许在非商业前提下自由下载、学习、修改和分发。
+- **不得商用**：禁止用于任何商业盈利目的（包括但不限于商业售卖、闭源打包分发或商业推广集成）；如需商业授权，请先联系作者。
+- **注明来源**：使用或分发时必须保留原作者署名及本仓库链接（`https://github.com/dhc316/relax-translator`）。
+- **必须开源**：基于本项目的任何修改或衍生版本在公开分发时，必须以相同的 CC BY-NC-SA 4.0 协议继续开源。
