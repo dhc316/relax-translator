@@ -19,7 +19,7 @@ $env:TMP = $env:TEMP
 $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 New-Item -ItemType Directory -Path $env:TEMP -Force | Out-Null
 $gradleExecutable = Join-Path $projectRoot '.local\gradle\gradle-8.11.1\bin\gradle.bat'
-if (!(Test-Path -LiteralPath $gradleExecutable)) { throw '先运行 tools/setup-sdk.ps1 准备构建工具。' }
+if (!(Test-Path -LiteralPath $gradleExecutable)) { throw 'Run tools/setup-sdk.ps1 first to prepare build tools.' }
 $releaseArgs = @()
 if ($Tasks | Where-Object { $_ -match '(^|:)assembleRelease$' }) {
     # A deliverable must be rebuilt from current files, including same-size style edits.

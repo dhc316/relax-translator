@@ -37,6 +37,8 @@ class CoreTest {
     @Test fun imageHistoryUsesRecognizedSourceInsteadOfImageBytes() {
         val item = record("a", 10).let { it.copy(request = it.request.copy(image = "photo.jpg", source = "翻译这张图"), result = it.result.copy(recognized = "recognized words")) }
         assertEquals("recognized words", selectContext(listOf(item), "s", ContextPolicy(true), 20).entries.single().source)
+        val textOnly = record("b", 15).let { it.copy(result = it.result.copy(recognized = "model hallucination")) }
+        assertEquals("原文b", selectContext(listOf(textOnly), "s", ContextPolicy(true), 20).entries.single().source)
     }
     @Test fun stateRoundTripKeepsPresetHistoryAndDraft() {
         val state = AppData(presets = listOf(Preset("p", "工作", "en", "real", ContextPolicy(true, "both", 3, 60), "礼貌")), models = listOf(real),

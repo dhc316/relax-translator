@@ -92,4 +92,36 @@ class RecoveryAndPresetTest {
         val data = AppData(drafts = mapOf("a" to PresetDraft("draft a", "/a.jpg"), "b" to PresetDraft("draft b")))
         assertEquals(data.drafts, AppData.from(JSONObject(data.json().toString())).drafts)
     }
+
+    @Test fun emptyFenceMalformedEndpointNullJsonAndCorruptRecordAreHandledSafely() {
+        assertTrue(runCatching { parseModelContent("```json\n```") }.isFailure)
+
+        val urlError = runCatching { endpointUrl("https://example.org/bad path?key=secret-token") }.exceptionOrNull()!!
+        assertFalse(urlError.message!!.contains("secret-token"))
+
+        val preset = Preset(id = "keep", name = "保留预设")
+        val healthy = record("good", "keep")
+        val stateJson = AppData(presets = listOf(preset), records = listOf(healthy)).json()
+        stateJson.getJSONArray("records").put(JSONObject().put("id", "corrupt"))
+        val restored = AppData.from(stateJson)
+        assertEquals(listOf("keep"), restored.presets.map { it.id })
+        assertEquals(listOf("good"), restored.records.map { it.id })
+
+        val draftWithNull = PresetDraft.from(JSONObject().put("text", "hi").put("image", JSONObject.NULL))
+        assertNull(draftWithNull.image)
+
+        val learning = LearningInfo.from(JSONObject("""{"hasErrors":false,"corrections":[{"original":"a","corrected":"b","explanation":"c"}]}"""))
+        assertFalse(learning.showCorrections)
+        assertEquals("kyō", Reading.from(JSONObject("""{"language":"ja","romanisation":"kyō"}""")).romaji)
+
+        // Unfinished primary translation must not be fabricated as a complete translation.
+        assertTrue(runCatching { parseResponse(envelope("""{"translation":"半截未闭合""", "length")) }.isFailure)
+        // Interrupted / filtered finish reasons must not be silently accepted as complete.
+        assertTrue(runCatching { parseResponse(envelope("""{"translation":"partial"}""", "aborted")) }.isFailure)
+        assertTrue(runCatching { parseResponse(envelope("""{"translation":"partial"}""", "content_filter")) }.isFailure)
+        assertTrue(runCatching { parseResponse(envelope("""{"translation":"partial"}""", "tool_calls")) }.isFailure)
+        // Malformed item inside vocabulary array must not discard valid sibling vocabulary items.
+        val mixed = LearningInfo.from(JSONObject("""{"vocabulary":["bad",{"source_term":"好","choices":[{"term":"good"}]}]}"""))
+        assertEquals(listOf("好"), mixed.vocabulary.map { it.sourceTerm })
+    }
 }

@@ -85,23 +85,27 @@ class StreamingJson {
         buffer.append(delta)
         if (delta.none { it in "\"{}]," }) return null
         val raw = buffer.toString()
-        var start = raw.indexOf('{')
-        val think = raw.indexOf("<think>", ignoreCase = true)
-        if (think >= 0 && (start < 0 || think < start)) {
-            val end = raw.indexOf("</think>", think, ignoreCase = true)
-            if (end < 0) return null
-            start = raw.indexOf('{', end + 8)
+        var searchFrom = 0
+        while (true) {
+            val start = raw.indexOf('{', searchFrom)
+            val think = raw.indexOf("<think>", searchFrom, ignoreCase = true)
+            if (think >= 0 && (start < 0 || think < start)) {
+                val end = raw.indexOf("</think>", think, ignoreCase = true)
+                if (end < 0) return null
+                searchFrom = end + 8
+                continue
+            }
+            if (start < 0) return null
+            startedObject = true
+            val prefix = JsonPrefix(raw).value(start) ?: return null
+            val json = prefix.data as? JSONObject ?: return null
+            complete = prefix.complete
+            val parsed = runCatching { parseModelContent(json.toString(), allowEmptyTranslation = true) }.getOrNull() ?: return null
+            // Do not briefly display a correction before a later has_errors=false arrives.
+            val safe = if (!complete && parsed.learning.hasErrors != true) parsed.copy(learning = parsed.learning.copy(corrections = emptyList(), correctionSummary = "")) else parsed
+            if (safe == previous) return null
+            previous = safe
+            return safe
         }
-        if (start < 0) return null
-        startedObject = true
-        val prefix = JsonPrefix(raw).value(start) ?: return null
-        val json = prefix.data as? JSONObject ?: return null
-        complete = prefix.complete
-        val parsed = runCatching { parseModelContent(json.toString(), allowEmptyTranslation = true) }.getOrNull() ?: return null
-        // Do not briefly display a correction before a later has_errors=false arrives.
-        val safe = if (!complete && parsed.learning.hasErrors != true) parsed.copy(learning = parsed.learning.copy(corrections = emptyList(), correctionSummary = "")) else parsed
-        if (safe == previous) return null
-        previous = safe
-        return safe
     }
 }

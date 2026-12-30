@@ -27,6 +27,6 @@ data class LearningInfo(val sourceLanguage: String = "", val direction: String =
     companion object {
         fun from(j: JSONObject) = LearningInfo(j.text("source_language"), j.text("direction"), j.text("pronunciation"), j.text("usage_notes"), j.text("correction_summary"),
             j.optJSONArray("vocabulary")?.objects()?.map(Vocabulary::from).orEmpty().filter { it.sourceTerm.isNotBlank() || it.choices.isNotEmpty() },
-            j.optJSONArray("corrections")?.objects()?.map(Correction::from).orEmpty(), when (j.opt("has_errors")) { true, "true" -> true; false, "false" -> false; else -> null })
+            j.optJSONArray("corrections")?.objects()?.map(Correction::from).orEmpty(), when (j.alias("has_errors", "hasErrors")) { true, "true" -> true; false, "false" -> false; else -> null })
     }
 }

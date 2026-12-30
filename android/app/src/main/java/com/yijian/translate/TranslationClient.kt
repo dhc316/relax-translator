@@ -13,6 +13,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okio.BufferedSource
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -26,9 +27,10 @@ class TranslationClient(private val client: OkHttpClient = OkHttpClient.Builder(
         onPartial: (Translation) -> Unit = {}): Translation = execute(snapshot, apiKey, imageData, !snapshot.preset.extras.requestsAny, onPartial)
     suspend fun translateFast(snapshot: RequestSnapshot, apiKey: String, imageData: String? = null): Translation = execute(snapshot, apiKey, imageData, true) {}
 
-    private fun prepare(result: Translation, snapshot: RequestSnapshot, translationOnly: Boolean, complete: Boolean): Translation {
-        if (translationOnly) return Translation(result.text, warning = result.warning.replace("模型返回了纯文本译文，未提供结构化解析。", "").trim())
-        val selected = result.withExtras(snapshot.preset.extras)
+    private fun prepare(result: Translation, snapshot: RequestSnapshot, translationOnly: Boolean, complete: Boolean, apiKey: String = ""): Translation {
+        val cleanWarning = redactSecret(result.warning, apiKey)
+        if (translationOnly) return Translation(result.text, warning = cleanWarning.replace("模型返回了纯文本译文，未提供结构化解析。", "").trim())
+        val selected = result.copy(warning = cleanWarning).withExtras(snapshot.preset.extras)
         val sourceReading = selected.sourceReading.copy(language = selected.sourceReading.language.ifBlank { selected.learning.sourceLanguage })
         val targetReading = selected.targetReading.copy(language = snapshot.preset.target)
         val incomplete = complete && snapshot.preset.extras.includes(ExtraSection.READINGS) && (!sourceReading.hasContent || !targetReading.hasContent ||
@@ -36,6 +38,16 @@ class TranslationClient(private val client: OkHttpClient = OkHttpClient.Builder(
             (snapshot.preset.target.startsWith("ja") && (targetReading.kana.isBlank() || targetReading.romaji.isBlank())))
         return selected.copy(sourceReading = sourceReading, targetReading = targetReading,
             warning = listOf(selected.warning, if (incomplete) "模型未完整提供双向注音，可重新翻译补充。" else "").filter(String::isNotBlank).joinToString("\n"))
+    }
+
+    private fun readUtf8Limited(source: BufferedSource, maxBytes: Long): String {
+        if (source.request(maxBytes + 1)) throw IllegalStateException("模型回复过长，已停止接收")
+        return source.readUtf8()
+    }
+
+    private fun readErrorPrefix(source: BufferedSource, maxBytes: Long = 65_536L): String {
+        source.request(maxBytes)
+        return source.buffer.clone().readUtf8(minOf(source.buffer.size, maxBytes))
     }
 
     private suspend fun execute(snapshot: RequestSnapshot, apiKey: String, imageData: String?, translationOnly: Boolean,
@@ -73,9 +85,9 @@ class TranslationClient(private val client: OkHttpClient = OkHttpClient.Builder(
                             response.use {
                                 try {
                                     if (!response.isSuccessful) {
-                                        val text = response.body?.string().orEmpty()
-                                        val detail = runCatching { JSONObject(text).optJSONObject("error")?.optString("message") }.getOrNull().orEmpty()
-                                            .replace(apiKey.takeIf(String::isNotBlank) ?: "__no_key__", "[密钥]").take(200)
+                                        val text = response.body?.source()?.let { readErrorPrefix(it) }.orEmpty()
+                                        val rawDetail = runCatching { JSONObject(text).optJSONObject("error")?.str("message") }.getOrNull().orEmpty()
+                                        val detail = redactSecret(rawDetail, apiKey).take(200)
                                         val hint = when (response.code) {
                                             401, 403 -> "请检查 API 密钥和接口权限"
                                             429 -> "请求过于频繁或额度不足"
@@ -89,9 +101,9 @@ class TranslationClient(private val client: OkHttpClient = OkHttpClient.Builder(
                                     val sse = response.header("Content-Type").orEmpty().contains("text/event-stream", true) ||
                                         source.looksLikeSse()
                                     val parsed = if (sse) readChatStream(source, apiKey) { partial ->
-                                        if (continuation.isActive && !translationOnly) updates.trySend(prepare(partial, snapshot, false, false))
-                                    } else parseResponse(source.readUtf8(), apiKey)
-                                    if (continuation.isActive) continuation.resume(prepare(parsed, snapshot, translationOnly, true))
+                                        if (continuation.isActive && !translationOnly) updates.trySend(prepare(partial, snapshot, false, false, apiKey))
+                                    } else parseResponse(readUtf8Limited(source, 2_097_152L), apiKey)
+                                    if (continuation.isActive) continuation.resume(prepare(parsed, snapshot, translationOnly, true, apiKey))
                                 } catch (error: Exception) {
                                     val safe = if (error is IOException) IOException(if (error is java.net.SocketTimeoutException) "接收超时，已收到的内容仍会保留。" else "连接已中断，已收到的内容仍会保留。", error) else error
                                     if (continuation.isActive) continuation.resumeWithException(safe)

@@ -1,22 +1,22 @@
 {
   "Name": "轻松翻译",
   "Folder": "08_LLM翻译App",
-  "UpdatedDate": "2026-12-27",
+  "UpdatedDate": "2026-12-30",
   "Timezone": "Asia/Shanghai",
-  "Stage": "1.3.0 中英日界面与朗读设置",
+  "Stage": "1.3.1 流式兼容、容错与隐私安全修复",
   "DevelopmentStarted": true,
-  "Version": "1.3.0",
+  "Version": "1.3.1",
   "ReferenceCount": 19,
-  "Apk": "artifacts/v1.3.0/relax-translator-v1.3.0.apk",
-  "UnitTestsPassed": 95,
-  "AndroidFlowTestsPassed": 31,
+  "Apk": "artifacts/v1.3.1/relax-translator-v1.3.1.apk",
+  "UnitTestsPassed": 97,
+  "AndroidFlowTestsPassed": 32,
   "ReleaseCheckedAndroidVersions": [
     "11",
     "15"
   ],
   "ExternalProviderCredentialsRequired": true,
   "EnglishName": "Relax Translator",
-  "VersionCode": 12,
+  "VersionCode": 13,
   "Repository": "https://github.com/dhc316/relax-translator",
   "RepositoryVisibility": "public"
 }

@@ -1,6 +1,7 @@
 package com.yijian.translate
 
 import android.graphics.Bitmap
+import androidx.core.graphics.scale
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
@@ -24,8 +25,11 @@ import kotlin.math.roundToInt
 val BackdropBlurReady = SemanticsPropertyKey<Boolean>("backdropBlurReady")
 val BackdropFrameNumber = SemanticsPropertyKey<Int>("backdropFrameNumber")
 
+@Composable fun FrostedPage(scrollSignal: Int, revision: Int = 0, header: @Composable () -> Unit, content: @Composable (Dp) -> Unit) =
+    FrostedPage({ scrollSignal }, revision, header, content)
+
 /** Stream current frames instead of waiting for scrolling to stop. Header controls remain crisp. */
-@Composable fun FrostedPage(scrollSignal: Int, revision: Int = 0, header: @Composable () -> Unit, content: @Composable (Dp) -> Unit) {
+@Composable fun FrostedPage(scrollSignal: () -> Int, revision: Int = 0, header: @Composable () -> Unit, content: @Composable (Dp) -> Unit) {
     val source = rememberGraphicsLayer()
     val density = LocalDensity.current
     val initialHeaderHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 78.dp
@@ -41,8 +45,8 @@ val BackdropFrameNumber = SemanticsPropertyKey<Int>("backdropFrameNumber")
     var frame by remember(gradientPixels, contentWidth) { mutableStateOf<ImageBitmap?>(null) }
     var frameNumber by remember { mutableIntStateOf(0) }
     LaunchedEffect(gradientPixels, maxBlurPixels, contentWidth) {
-        if (contentWidth <= 0) return@LaunchedEffect
-        snapshotFlow { currentScroll to currentRevision }.conflate().collect {
+        if (contentWidth <= 0 || gradientPixels <= 0) return@LaunchedEffect
+        snapshotFlow { currentScroll() to currentRevision }.conflate().collect {
             withFrameNanos { }
             runCatching {
                 val captured = source.toImageBitmap().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false)
@@ -59,8 +63,13 @@ val BackdropFrameNumber = SemanticsPropertyKey<Int>("backdropFrameNumber")
             // clip=false preserves the full live body; the bitmap readback only
             // contains this layer's toolbar-sized bounds.
             source.clip = false
-            source.record(size = IntSize(size.width.toInt(), gradientPixels)) { this@drawWithContent.drawContent() }
-            drawLayer(source)
+            val widthPx = size.width.toInt()
+            if (widthPx > 0 && gradientPixels > 0) {
+                source.record(size = IntSize(widthPx, gradientPixels)) { this@drawWithContent.drawContent() }
+                drawLayer(source)
+            } else {
+                drawContent()
+            }
         }) { MistBackground(); content(headerHeight) }
         Canvas(Modifier.fillMaxWidth().height(gradientHeight).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.clipToBounds().testTag("gradientBackdrop")) {
             val currentFrame = frame
@@ -83,7 +92,7 @@ val BackdropFrameNumber = SemanticsPropertyKey<Int>("backdropFrameNumber")
 private fun gradientFrost(input: Bitmap, maxBlurPixels: Float): Bitmap {
     val width = minOf(320, input.width)
     val height = maxOf(1, input.height * width / input.width)
-    val small = Bitmap.createScaledBitmap(input, width, height, true)
+    val small = input.scale(width, height)
     val pixels = IntArray(width * height)
     small.getPixels(pixels, 0, width, 0, 0, width, height)
     // A body with an opaque base must yield an opaque snapshot. Never publish

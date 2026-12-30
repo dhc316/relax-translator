@@ -53,7 +53,7 @@ import kotlinx.coroutines.launch
     LaunchedEffect(ime, sourceFocused) {
         if (ime > 0 && sourceFocused) { delay(80); list.scrollToItem(0); bring.bringIntoView() }
     }
-    FrostedPage(list.firstVisibleItemIndex * 100000 + list.firstVisibleItemScrollOffset, (record?.hashCode() ?: 0) + vm.detailInput.hashCode(), header = {
+    FrostedPage({ list.firstVisibleItemIndex * 100000 + list.firstVisibleItemScrollOffset }, (record?.hashCode() ?: 0) + vm.detailInput.hashCode(), header = {
         Row(Modifier.fillMaxWidth().heightIn(min = 78.dp).padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
             CircleAction("back", ui(R.string.back_history)) { focus.clearFocus(); keyboard?.hide(); vm.closeDetail() }
             Column(Modifier.weight(1f).padding(start = 15.dp)) {

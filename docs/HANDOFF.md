@@ -1,6 +1,6 @@
 # 轻松翻译 / Relax Translator · Agent 交接手册
 
-适用基线：**v1.3.0 / versionCode 12**，上一版 [v1.2.0](https://github.com/dhc316/relax-translator/releases/tag/v1.2.0)（code 11，提交 `0963f7a`）。以实际 checkout 的提交、Gradle 配置和对应版本的验证报告为准，不把旧测试结果当作本地刚跑的结果。本文是公开仓库的交接入口，不含私人路径、密钥和设备数据。
+适用基线：**v1.3.1 / versionCode 13**，上一版 [v1.3.0](https://github.com/dhc316/relax-translator/releases/tag/v1.3.0)（code 12，提交 `601031a`）。以实际 checkout 的提交、Gradle 配置和对应版本的验证报告为准，不把旧测试结果当作本地刚跑的结果。本文是公开仓库的交接入口，不含私人路径、密钥和设备数据。
 
 ## 0. 五分钟接手
 
@@ -21,7 +21,7 @@ git diff --stat
 
 3. 没有模型密钥也能工作。用内置演示点击示例 → 发送 → 返回 → 历史卡 → 详情。随意输入只会产生演示提示，**不是离线翻译**。网络测试使用 MockWebServer，不把用户文本或图片发给第三方。
 4. Windows 已有本地工具时，直接在 **PowerShell 7** 执行 `./build.ps1`。首次环境见下节。先跑基线再做小范围改动，记录原提交、APK 哈希、失败和退出码。构建与调试文件均放项目内 `.local/`，交付放 `artifacts/vX.Y.Z/`。
-5. 先看 [中文说明](使用说明.md)、[英文 README](../README.en.md)、[开发与验证](开发与验证.md)、[版本报告](../artifacts/v1.3.0/verification.json)。有历史名称“译间 / yijian”是正常的，**不要**为统一品牌改 applicationId、签名、密钥别名或数据文件名。
+5. 先看 [中文说明](使用说明.md)、[英文 README](../README.en.md)、[开发与验证](开发与验证.md)、[版本报告](../artifacts/v1.3.1/verification.json)。有历史名称“译间 / yijian”是正常的，**不要**为统一品牌改 applicationId、签名、密钥别名或数据文件名。
 
 ## 1. 工具与构建
 
@@ -212,6 +212,12 @@ git push --atomic origin main refs/tags/v1.3.0
 - 发布后核验远端 main 与本地 HEAD 和 tree、附注 tag 指向、Release 的 draft/prerelease/latest、三项附件的大小和回下载 SHA-256、README 中英文链接和图片、交接文档链接。若提交已推但附件失败，不要重推或删 tag；先看草稿、资产名称和版本，补传缺项再核验。任何无法验证的事项如实说明。
 - 代码回退：先保存本地工作。查看旧版可用 `git worktree add --detach .local/inspect-v12 v1.2.0`，不碰当前分支。已公开版本有回归时，优先新分支修复或 `git revert <commit>` 再发更高 versionCode 的补丁；禁止改写历史。应用通常不能直接覆盖降级，不要建议用户卸载来回滚私有数据。导出的历史不能替代完整可还原备份。
 - 收尾：确认 `adb -s <serial> emu avd name` 和启动进程路径均为项目所有，再用明确 serial 的 `emu kill` 停止本轮启动的无窗口 AVD；可用 `./build.ps1 -Tasks @('--stop')` 停本项目 Gradle。不要 kill 全局 adb、其他 Java、模拟器或用户进程。
+
+### v1.3.1 实际调试记录
+
+- 针对 Android 平台 `org.json.JSONObject.optString()` 会将 `JSONObject.NULL` 转为 `"null"` 导致 OpenAI 流式 `"refusal": null` 误报拒答的问题，新增 `JSONObject.str()` 空值安全封装，并在 JVM 单测与 Android 11 模拟器仪器测试中双端验证。
+- 同步修复多段 `<think>` 块泄露、`finish_reason` 异常结束分类、非流式未闭合主译文保护、单条损坏历史容错、附件清理保护与单次流导入、TTS `onError(id, code)` / `onStop` 回调、`FrostedPage` 延迟读滚动状态、正式包纯 HTTPS 与 Android 12+ `dataExtractionRules`、以及 `build.ps1`/`start-emulator.ps1` 在 Windows PowerShell 5.1 下的脚本编码兼容。
+- 97 项 JVM 单测与 32 项 Android 11 仪器测试全部通过，无跳过；Lint 0 错误（警告由 20 降至 9）；Android 11 / 15 正式签名包从 v1.3.0 覆盖升级验收通过。
 
 ### v1.3.0 实际调试记录
 

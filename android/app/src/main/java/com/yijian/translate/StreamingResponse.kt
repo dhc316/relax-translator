@@ -26,7 +26,7 @@ private fun deltaText(value: Any?): String = when (value) {
     is String -> value // Spaces at chunk boundaries are part of the generated text.
     is JSONArray -> (0 until value.length()).joinToString("") { i ->
         val part = value.opt(i)
-        if (part is String) part else (part as? JSONObject)?.optString("text").orEmpty()
+        if (part is String) part else (part as? JSONObject)?.str("text").orEmpty()
     }
     else -> ""
 }
@@ -42,17 +42,17 @@ fun readChatStream(source: BufferedSource, apiKey: String, onPartial: (Translati
         if (data == "[DONE]") { finished = true; return }
         val chunk = runCatching { JSONObject(data) }.getOrElse { throw IllegalStateException("流式响应格式异常，已收到的完整内容仍会保留。") }
         chunk.opt("error")?.takeUnless { it == JSONObject.NULL }?.let { error ->
-            val detail = ((error as? JSONObject)?.optString("message") ?: "模型返回错误")
-                .replace(apiKey.takeIf(String::isNotBlank) ?: "__no_key__", "[密钥]").take(200)
+            val rawDetail = (error as? JSONObject)?.str("message")?.ifBlank { null } ?: "模型返回错误"
+            val detail = redactSecret(rawDetail, apiKey).take(200)
             throw IllegalStateException("流式请求失败：$detail")
         }
         val choice = chunk.optJSONArray("choices")?.optJSONObject(0) ?: return
         val delta = choice.optJSONObject("delta")
-        if (!delta?.optString("refusal").isNullOrBlank()) throw IllegalStateException("模型未提供本次翻译，请调整输入后重试。")
+        if (delta?.str("refusal").orEmpty().isNotBlank()) throw IllegalStateException("模型未提供本次翻译，请调整输入后重试。")
         // reasoning_content and other thinking fields never enter the visible or saved result.
         val text = deltaText(delta?.opt("content") ?: choice.optJSONObject("message")?.opt("content"))
         if (text.isNotEmpty()) projection.append(text)?.let(onPartial)
-        choice.optString("finish_reason").takeUnless { it.isBlank() || it == "null" }?.let {
+        choice.str("finish_reason").takeIf(String::isNotBlank)?.let {
             finishReason = it; finished = true
         }
     }
@@ -66,6 +66,11 @@ fun readChatStream(source: BufferedSource, apiKey: String, onPartial: (Translati
         }
     }
     if (event.isNotEmpty() && !finished) dispatch()
+    when (finishReason.lowercase()) {
+        "content_filter" -> throw IllegalStateException("模型输出被安全策略拦截，已收到的完整内容已保留。")
+        "aborted", "insufficient_system_resource" -> throw IllegalStateException("模型生成中途中断，已收到的完整内容已保留。")
+        "tool_calls", "function_call" -> throw IllegalStateException("模型返回了工具调用而非译文，请更换或调整模型。")
+    }
     if (projection.content.isBlank()) throw IllegalStateException("模型没有返回译文正文；可降低思考等级或提高最大输出长度后重试。")
     if (!projection.complete && (projection.startedObject || !finished)) {
         throw IllegalStateException(if (finishReason == "length") "模型达到输出长度限制，已收到的完整内容已保留，可提高最大输出长度后重试。"

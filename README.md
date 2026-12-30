@@ -104,6 +104,6 @@ Windows PowerShell 7 用户也可以在安装 Python 与 JDK 后运行：
 
 ## 版本与验证
 
-当前版本 **1.3.0**：中英日界面切换、朗读语速与分语言音色，改进流式兼容和本地保存。
+当前版本 **1.3.1**：修复 OpenAI 流式空值拒答误判、多段思考块过滤、异常结束保护、单条坏记录容错、图片与状态竞态、TTS 回调复位、滚动性能及正式包 HTTPS / 隐私备份加固。
 
-[验证摘要](artifacts/v1.3.0/verification.json) · [1.3 更新说明](docs/1.3更新说明.md) · [开发交接文档](docs/HANDOFF.md)
+[验证摘要](artifacts/v1.3.1/verification.json) · [1.3.1 更新说明](docs/1.3.1更新说明.md) · [开发交接文档](docs/HANDOFF.md)

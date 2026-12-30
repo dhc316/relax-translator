@@ -10,6 +10,8 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import android.util.Base64
+import androidx.core.content.edit
+import androidx.core.graphics.scale
 import org.json.JSONObject
 import java.io.File
 import java.security.KeyStore
@@ -29,7 +31,7 @@ class AppStore(private val context: Context) {
         if (!file.baseFile.exists()) return@synchronized AppData(presets = listOf(Preset(automaticName = 0)))
         try { AppData.from(JSONObject(file.openRead().bufferedReader().use { it.readText() })) }
         catch (_: Exception) {
-            file.baseFile.copyTo(File(context.filesDir, "state-recovery-${System.currentTimeMillis()}.json"))
+            runCatching { file.baseFile.copyTo(File(context.filesDir, "state-recovery-${System.currentTimeMillis()}.json"), overwrite = true) }
             recoveryMessage = "本地数据读取失败，原文件已保留恢复副本。"
             AppData()
         }
@@ -51,7 +53,7 @@ class AppStore(private val context: Context) {
     }
 
     fun saveKey(modelId: String, value: String) {
-        if (value.isBlank()) { secrets.edit().remove(modelId).commit(); return }
+        if (value.isBlank()) { secrets.edit { remove(modelId) }; return }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, secretKey()) }
         val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
         val text = Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)
@@ -67,38 +69,55 @@ class AppStore(private val context: Context) {
         } catch (_: Exception) { throw IllegalStateException("已保存的密钥无法解密，请在模型设置中重新填写") }
     }
 
-    fun removeKey(modelId: String) { secrets.edit().remove(modelId).commit() }
+    fun removeKey(modelId: String) { secrets.edit { remove(modelId) } }
 
     fun importImage(uri: Uri): String {
         val resolver = context.contentResolver
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "无法读取这张图片，请选择常见的 JPG、PNG 或 WebP 图片" }
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2400) sample *= 2
-        val bitmap = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
-            ?: throw IllegalStateException("图片读取失败")
-        val orientation = runCatching { resolver.openInputStream(uri)?.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) } }.getOrNull()
-        val matrix = Matrix()
-        when (orientation) {
-            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
-            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
-            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.setScale(1f, -1f)
-            ExifInterface.ORIENTATION_TRANSPOSE -> { matrix.setRotate(90f); matrix.postScale(-1f, 1f) }
-            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
-            ExifInterface.ORIENTATION_TRANSVERSE -> { matrix.setRotate(270f); matrix.postScale(-1f, 1f) }
-            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(270f)
+        val temp = File.createTempFile("import-", ".img", context.cacheDir)
+        try {
+            resolver.openInputStream(uri)?.use { input -> temp.outputStream().use { output -> input.copyTo(output) } }
+                ?: throw IllegalStateException("图片读取失败")
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(temp.absolutePath, bounds)
+            require(bounds.outWidth > 0 && bounds.outHeight > 0) { "无法读取这张图片，请选择常见的 JPG、PNG 或 WebP 图片" }
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2400) sample *= 2
+            val bitmap = BitmapFactory.decodeFile(temp.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+                ?: throw IllegalStateException("图片读取失败")
+            var rotated: Bitmap = bitmap
+            var resized: Bitmap = bitmap
+            try {
+                val orientation = runCatching { ExifInterface(temp.absolutePath).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }.getOrNull()
+                val matrix = Matrix()
+                when (orientation) {
+                    ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
+                    ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
+                    ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.setScale(1f, -1f)
+                    ExifInterface.ORIENTATION_TRANSPOSE -> { matrix.setRotate(90f); matrix.postScale(-1f, 1f) }
+                    ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
+                    ExifInterface.ORIENTATION_TRANSVERSE -> { matrix.setRotate(270f); matrix.postScale(-1f, 1f) }
+                    ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(270f)
+                }
+                rotated = if (matrix.isIdentity) bitmap else Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+                val scale = minOf(1f, 1800f / maxOf(rotated.width, rotated.height))
+                resized = if (scale == 1f) rotated else rotated.scale((rotated.width * scale).toInt().coerceAtLeast(1), (rotated.height * scale).toInt().coerceAtLeast(1))
+                val directory = File(context.filesDir, "attachments").apply { mkdirs() }
+                val destination = File(directory, "${newId()}.jpg")
+                try {
+                    destination.outputStream().use { output -> check(resized.compress(Bitmap.CompressFormat.JPEG, 88, output)) }
+                } catch (error: Exception) {
+                    destination.delete()
+                    throw error
+                }
+                return destination.absolutePath
+            } finally {
+                if (resized !== rotated) resized.recycle()
+                if (rotated !== bitmap) rotated.recycle()
+                bitmap.recycle()
+            }
+        } finally {
+            temp.delete()
         }
-        val rotated = if (matrix.isIdentity) bitmap else Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-        val scale = minOf(1f, 1800f / maxOf(rotated.width, rotated.height))
-        val resized = if (scale == 1f) rotated else Bitmap.createScaledBitmap(rotated, (rotated.width * scale).toInt().coerceAtLeast(1), (rotated.height * scale).toInt().coerceAtLeast(1), true)
-        val directory = File(context.filesDir, "attachments").apply { mkdirs() }
-        val destination = File(directory, "${newId()}.jpg")
-        destination.outputStream().use { output -> check(resized.compress(Bitmap.CompressFormat.JPEG, 88, output)) }
-        if (resized !== rotated) resized.recycle()
-        if (rotated !== bitmap) rotated.recycle()
-        bitmap.recycle()
-        return destination.absolutePath
     }
 
     fun cleanAttachments(data: AppData) {

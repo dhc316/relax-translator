@@ -149,20 +149,20 @@ import androidx.compose.ui.window.DialogProperties
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun ModelEditor(vm: AppViewModel, original: ModelConfig?, dismiss: () -> Unit) {
     val ui = LocalUi.current
-    val initial = remember { original ?: ModelConfig() }
-    var name by remember { mutableStateOf(initial.name) }
-    var endpoint by remember { mutableStateOf(initial.endpoint) }
-    var modelId by remember { mutableStateOf(initial.model) }
-    var key by remember { mutableStateOf(runCatching { vm.keyFor(initial.id) }.getOrDefault("")) }
-    var showKey by remember { mutableStateOf(false) }
-    var vision by remember { mutableStateOf(initial.vision) }
-    var json by remember { mutableStateOf(initial.jsonMode) }
-    var modern by remember { mutableStateOf(initial.modernTokens) }
-    var streaming by remember { mutableStateOf(initial.streamExtras) }
-    var reasoning by remember { mutableStateOf(initial.reasoningEffort) }
-    var reasoningProtocol by remember { mutableStateOf(initial.reasoningProtocol) }
-    var maxTokens by remember { mutableStateOf(initial.maxTokens.toString()) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val initial = remember(original?.id) { original ?: ModelConfig() }
+    var name by remember(initial.id) { mutableStateOf(initial.name) }
+    var endpoint by remember(initial.id) { mutableStateOf(initial.endpoint) }
+    var modelId by remember(initial.id) { mutableStateOf(initial.model) }
+    var key by remember(initial.id) { mutableStateOf(runCatching { vm.keyFor(initial.id) }.getOrDefault("")) }
+    var showKey by remember(initial.id) { mutableStateOf(false) }
+    var vision by remember(initial.id) { mutableStateOf(initial.vision) }
+    var json by remember(initial.id) { mutableStateOf(initial.jsonMode) }
+    var modern by remember(initial.id) { mutableStateOf(initial.modernTokens) }
+    var streaming by remember(initial.id) { mutableStateOf(initial.streamExtras) }
+    var reasoning by remember(initial.id) { mutableStateOf(initial.reasoningEffort) }
+    var reasoningProtocol by remember(initial.id) { mutableStateOf(initial.reasoningProtocol) }
+    var maxTokens by remember(initial.id) { mutableStateOf(initial.maxTokens.toString()) }
+    var error by remember(initial.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(initial.id) { vm.clearModelTest() }
     fun candidate() = initial.copy(name = name.trim(), endpoint = endpoint.trim(), model = modelId.trim(), vision = vision, jsonMode = json, modernTokens = modern, maxTokens = maxTokens.toIntOrNull()?.coerceIn(256, 16384) ?: 4096,
         streamExtras = streaming, reasoningEffort = reasoning, reasoningProtocol = reasoningProtocol)
@@ -251,7 +251,8 @@ private fun rateLabel(rate: Float) = java.lang.String.format(java.util.Locale.RO
     val speech = rememberSpeech { error = it }
     val options = vm.data.speech
     var rate by remember { mutableFloatStateOf(options.rate) }
-    AlertDialog(onDismissRequest = dismiss, containerColor = Ink.Card, title = { Text(ui(R.string.voice)) },
+    fun finish() { if (rate != options.rate) vm.setSpeech(options.copy(rate = rate)); dismiss() }
+    AlertDialog(onDismissRequest = ::finish, containerColor = Ink.Card, title = { Text(ui(R.string.voice)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -299,5 +300,5 @@ private fun rateLabel(rate: Float) = java.lang.String.format(java.util.Locale.RO
                     .onFailure { error = ui(R.string.voice_system_error) } }) { Text(ui(R.string.voice_system), fontSize = 12.sp) }
             }
         }, dismissButton = { if (speech.speaking) TextButton(onClick = speech::stop) { Text(ui(R.string.stop)) } },
-        confirmButton = { TextButton(onClick = dismiss) { Text(ui(R.string.done)) } })
+        confirmButton = { TextButton(onClick = ::finish) { Text(ui(R.string.done)) } })
 }

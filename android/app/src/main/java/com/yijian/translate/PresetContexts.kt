@@ -4,7 +4,7 @@ import org.json.JSONObject
 
 data class PresetDraft(val text: String = "", val image: String? = null) {
     fun json() = JSONObject().put("text", text).put("image", image ?: "")
-    companion object { fun from(j: JSONObject) = PresetDraft(j.optString("text"), j.optString("image").ifBlank { null }) }
+    companion object { fun from(j: JSONObject) = PresetDraft(j.str("text"), j.str("image").ifBlank { null }) }
 }
 
 /** Old independent sessions are grouped by the preset recorded on each original request. */

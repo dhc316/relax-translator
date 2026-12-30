@@ -1,0 +1,92 @@
+{
+  "name": "轻松翻译",
+  "englishName": "Relax Translator",
+  "version": "1.3.1",
+  "versionCode": 13,
+  "generatedAt": "2026-12-30T16:40:10.029166+08:00",
+  "applicationId": "com.yijian.translate",
+  "applicationIdPreservedForUpgrade": true,
+  "minimumAndroidApi": 26,
+  "targetAndroidApi": 35,
+  "apk": {
+    "file": "relax-translator-v1.3.1.apk",
+    "sha256": "e0ae29638a4cd38447e534f701605a1be502b6c125e6f744ee905772890baa94",
+    "bytes": 1972174,
+    "sameSigningKey": true
+  },
+  "source": {
+    "file": "relax-translator-v1.3.1-source.zip",
+    "sha256": "c3dcb37e6bf9a989f4cee2d9100db6f1787eb3f93c8dcea2412024a507402be1",
+    "files": 148,
+    "personalReferencesAndCredentialsExcluded": true
+  },
+  "unitTests": {
+    "tests": 97,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "androidFlowTests": {
+    "tests": 32,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "lint": {
+    "errors": 0,
+    "warnings": 9
+  },
+  "releaseSmokeChecks": {
+    "android11": {
+      "version": "1.3.1",
+      "versionCode": 13,
+      "apkSha256": "e0ae29638a4cd38447e534f701605a1be502b6c125e6f744ee905772890baa94",
+      "android": "11",
+      "passed": true,
+      "upgrade": {
+        "from": "1.3.0",
+        "originalTranslation": "能给我一点时间吗？我想把这件事做好。",
+        "preset_and_history_preserved": true
+      },
+      "checks": [
+        "English settings and voice options",
+        "Japanese persists after restart",
+        "signed release installed",
+        "new app name on home and sidebar",
+        "translation mark rendered in UI",
+        "theme badge removed from settings header",
+        "upgrade preserved preset and original translation",
+        "detail readings retained and no false correction section",
+        "extra content switch works on signed release",
+        "translation-only retranslation has no unrequested readings",
+        "reasoning levels and streaming setting rendered in signed release"
+      ]
+    },
+    "android15": {
+      "version": "1.3.1",
+      "versionCode": 13,
+      "apkSha256": "e0ae29638a4cd38447e534f701605a1be502b6c125e6f744ee905772890baa94",
+      "android": "15",
+      "passed": true,
+      "upgrade": {
+        "from": "1.3.0",
+        "originalTranslation": "能给我一点时间吗？我想把这件事做好。",
+        "preset_and_history_preserved": true
+      },
+      "checks": [
+        "English settings and voice options",
+        "Japanese persists after restart",
+        "signed release installed",
+        "new app name on home and sidebar",
+        "translation mark rendered in UI",
+        "theme badge removed from settings header",
+        "upgrade preserved preset and original translation",
+        "detail readings retained and no false correction section",
+        "extra content switch works on signed release",
+        "translation-only retranslation has no unrequested readings",
+        "reasoning levels and streaming setting rendered in signed release"
+      ]
+    }
+  },
+  "remoteModelProviderCalls": false
+}

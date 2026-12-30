@@ -844,4 +844,12 @@ class AppJourneyTest {
             assertNotEquals(chinese.section(section, true), japanese.section(section, true))
         }
     }
+
+    @Test fun androidOrgJsonHandlesNullRefusalAndNullPathsSafely() {
+        val sse = "data: {\"choices\":[{\"delta\":{\"content\":\"{\\\"translation\\\":\\\"你好\\\"}\",\"refusal\":null},\"finish_reason\":null}]}\n\n" +
+            "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+        assertEquals("你好", readChatStream(okio.Buffer().writeUtf8(sse), "") {}.text)
+        val draft = PresetDraft.from(org.json.JSONObject().put("text", "hi").put("image", org.json.JSONObject.NULL))
+        assertNull(draft.image)
+    }
 }

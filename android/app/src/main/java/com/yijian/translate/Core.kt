@@ -11,6 +11,18 @@ fun resolveLanguage(preference: String, system: String): String {
 }
 
 fun newId(): String = UUID.randomUUID().toString()
+internal fun JSONObject.str(key: String, fallback: String = ""): String =
+    opt(key).takeUnless { it == null || it == JSONObject.NULL }?.toString() ?: fallback
+
+internal fun redactSecret(text: String, secret: String, replacement: String = "[密钥]"): String {
+    if (secret.isBlank() || text.isEmpty()) return text
+    var result = text.replace(secret, replacement)
+    val encoded = runCatching { java.net.URLEncoder.encode(secret, "UTF-8") }.getOrNull()
+    if (!encoded.isNullOrBlank() && encoded != secret) {
+        result = result.replace(encoded, replacement).replace(encoded.replace("+", "%20"), replacement)
+    }
+    return result
+}
 
 data class Language(val code: String, val name: String, val native: String)
 val languages = listOf(
@@ -43,7 +55,7 @@ data class ContextPolicy(val enabled: Boolean = false, val mode: String = "count
     }
     fun json() = JSONObject().put("enabled", enabled).put("mode", mode).put("count", count).put("minutes", minutes)
     companion object {
-        fun from(j: JSONObject) = ContextPolicy(j.optBoolean("enabled"), j.optString("mode", "count"), j.optInt("count", 5).coerceIn(1, 100), j.optInt("minutes", 30).coerceIn(1, 10080))
+        fun from(j: JSONObject) = ContextPolicy(j.optBoolean("enabled"), j.str("mode", "count"), j.optInt("count", 5).coerceIn(1, 100), j.optInt("minutes", 30).coerceIn(1, 10080))
     }
 }
 
@@ -59,9 +71,9 @@ data class Preset(
         .put("showEvaluation", showEvaluation).put("showSuggestions", showSuggestions)
         .apply { automaticName?.let { put("automaticName", it) }; extraContent?.let { put("extraContent", it.json()) } }
     companion object {
-        fun from(j: JSONObject) = Preset(j.optString("id", newId()), j.optString("name", "日常翻译"),
-            j.optString("target", "zh-CN"), j.optString("modelId", "demo"), ContextPolicy.from(j.optJSONObject("context") ?: JSONObject()),
-            j.optString("instruction"), j.optBoolean("showInfo", true), j.optBoolean("showEvaluation", true), j.optBoolean("showSuggestions", true),
+        fun from(j: JSONObject) = Preset(j.str("id", newId()), j.str("name", "日常翻译"),
+            j.str("target", "zh-CN"), j.str("modelId", "demo"), ContextPolicy.from(j.optJSONObject("context") ?: JSONObject()),
+            j.str("instruction"), j.optBoolean("showInfo", true), j.optBoolean("showEvaluation", true), j.optBoolean("showSuggestions", true),
             j.optJSONObject("extraContent")?.let(ExtraContent::from), j.optInt("automaticName", -1).takeIf { it >= 0 })
     }
 }
@@ -77,10 +89,10 @@ data class ModelConfig(
         .put("streamExtras", streamExtras).put("reasoningEffort", reasoningEffort).put("reasoningProtocol", reasoningProtocol)
     companion object {
         val demo = ModelConfig("demo", "本地演示", "", "demo", true)
-        fun from(j: JSONObject) = ModelConfig(j.optString("id", newId()), j.optString("name"), j.optString("endpoint"),
-            j.optString("model"), j.optBoolean("vision"), j.optBoolean("jsonMode"), j.optBoolean("modernTokens"), j.optInt("maxTokens", 8192).coerceIn(256, 16384),
-            j.optBoolean("streamExtras", true), j.optString("reasoningEffort").takeIf { it in reasoningLevels }.orEmpty(),
-            j.optString("reasoningProtocol", "standard").takeIf { it == "deepseek" } ?: "standard")
+        fun from(j: JSONObject) = ModelConfig(j.str("id", newId()), j.str("name"), j.str("endpoint"),
+            j.str("model"), j.optBoolean("vision"), j.optBoolean("jsonMode"), j.optBoolean("modernTokens"), j.optInt("maxTokens", 8192).coerceIn(256, 16384),
+            j.optBoolean("streamExtras", true), j.str("reasoningEffort").takeIf { it in reasoningLevels }.orEmpty(),
+            j.str("reasoningProtocol", "standard").takeIf { it == "deepseek" } ?: "standard")
     }
 }
 
@@ -94,8 +106,8 @@ data class Translation(
         .put("source_reading", sourceReading.json()).put("target_reading", targetReading.json())
     companion object {
         fun from(j: JSONObject): Translation {
-            val original = Translation(j.optString("translation"), j.optString("recognized_source"),
-                j.optString("derived_info"), j.optString("evaluation"), j.optString("suggestions"), j.optString("warning"), LearningInfo.from(j.optJSONObject("learning") ?: JSONObject()),
+            val original = Translation(j.str("translation"), j.str("recognized_source"),
+                j.str("derived_info"), j.str("evaluation"), j.str("suggestions"), j.str("warning"), LearningInfo.from(j.optJSONObject("learning") ?: JSONObject()),
                 Reading.from(j.opt("source_reading")), Reading.from(j.opt("target_reading")))
             return if (original.text.trim().startsWith("{") && original.text.contains("\"translation\""))
                 runCatching { parseModelContent(original.text) }.getOrDefault(original.copy(text = "这条旧记录的回复结构不完整，请重新翻译。")) else original
@@ -117,9 +129,9 @@ data class RequestSnapshot(
         .put("preset", preset.json()).put("model", model.json()).put("history", JSONArray(history.map { it.json() }))
         .put("createdAt", createdAt).put("contextTrimmed", contextTrimmed).put("explanationLanguage", explanationLanguage)
     companion object {
-        fun from(j: JSONObject) = RequestSnapshot(j.getString("sessionId"), j.optString("source"), j.optString("image").ifBlank { null },
+        fun from(j: JSONObject) = RequestSnapshot(j.getString("sessionId"), j.str("source"), j.str("image").ifBlank { null },
             Preset.from(j.getJSONObject("preset")), ModelConfig.from(j.getJSONObject("model")),
-            j.getJSONArray("history").objects().map(HistoryContext::from), j.getLong("createdAt"), j.optBoolean("contextTrimmed"), resolveLanguage(j.optString("explanationLanguage"), "zh"))
+            j.optJSONArray("history")?.objects()?.mapNotNull { runCatching { HistoryContext.from(it) }.getOrNull() }.orEmpty(), j.optLong("createdAt"), j.optBoolean("contextTrimmed"), resolveLanguage(j.str("explanationLanguage"), "zh"))
     }
 }
 
@@ -129,11 +141,11 @@ data class Record(val id: String = newId(), val request: RequestSnapshot, val re
         .put("analysisState", analysisState).put("analysisError", analysisError).put("firstResultMs", firstResultMs)
     companion object {
         fun from(j: JSONObject): Record {
-            val savedState = j.optString("analysisState", "complete")
+            val savedState = j.str("analysisState", "complete")
             // A saved quick result survives process death, but no old network job survives it.
             return Record(j.getString("id"), RequestSnapshot.from(j.getJSONObject("request")), Translation.from(j.getJSONObject("result")), j.optLong("elapsedMs"),
                 if (savedState in listOf("pending", "streaming")) "interrupted" else savedState,
-                if (savedState in listOf("pending", "streaming")) "上次接收已中断，已收到的译文和额外内容已保留。" else j.optString("analysisError"), j.optLong("firstResultMs", j.optLong("elapsedMs")))
+                if (savedState in listOf("pending", "streaming")) "上次接收已中断，已收到的译文和额外内容已保留。" else j.str("analysisError"), j.optLong("firstResultMs", j.optLong("elapsedMs")))
         }
     }
 }
@@ -160,36 +172,36 @@ data class AppData(
     companion object {
         fun from(j: JSONObject): AppData {
             val fallback = AppData()
-            var presets = j.optJSONArray("presets")?.objects()?.map(Preset::from).orEmpty().ifEmpty { fallback.presets }
-            val records = j.optJSONArray("records")?.objects()?.map(Record::from).orEmpty()
+            var presets = j.optJSONArray("presets")?.objects()?.mapNotNull { runCatching { Preset.from(it) }.getOrNull() }.orEmpty().ifEmpty { fallback.presets }
+            val records = j.optJSONArray("records")?.objects()?.mapNotNull { runCatching { Record.from(it) }.getOrNull() }.orEmpty()
             if (j.optInt("version", 1) < 3) presets = restoreHistoricalPresets(presets, records)
-            val models = j.optJSONArray("models")?.objects()?.map(ModelConfig::from).orEmpty().filterNot { it.isDemo } + ModelConfig.demo
-            val sessions = j.optJSONArray("sessions")?.objects()?.map(Session::from).orEmpty().ifEmpty { fallback.sessions }
-            val selected = j.optString("selectedPreset").takeIf { id -> presets.any { it.id == id } } ?: presets.first().id
+            val models = j.optJSONArray("models")?.objects()?.mapNotNull { runCatching { ModelConfig.from(it) }.getOrNull() }.orEmpty().filterNot { it.isDemo } + ModelConfig.demo
+            val sessions = j.optJSONArray("sessions")?.objects()?.mapNotNull { runCatching { Session.from(it) }.getOrNull() }.orEmpty().ifEmpty { fallback.sessions }
+            val selected = j.str("selectedPreset").takeIf { id -> presets.any { it.id == id } } ?: presets.first().id
             val drafts = j.optJSONObject("drafts")?.let { obj -> obj.keys().asSequence().mapNotNull { key -> obj.optJSONObject(key)?.let { key to PresetDraft.from(it) } }.toMap() }.orEmpty()
-            val activeDraft = drafts[selected] ?: PresetDraft(j.optString("draft"), j.optString("draftImage").ifBlank { null })
+            val activeDraft = drafts[selected] ?: PresetDraft(j.str("draft"), j.str("draftImage").ifBlank { null })
             return AppData(presets, models, j.optJSONArray("favorites")?.let { a -> (0 until a.length()).map { a.getString(it) }.filter { code -> languages.any { it.code == code } } } ?: fallback.favorites,
                 records, sessions,
-                j.optString("selectedSession").takeIf { id -> sessions.any { it.id == id } } ?: sessions.first().id,
+                j.str("selectedSession").takeIf { id -> sessions.any { it.id == id } } ?: sessions.first().id,
                 selected,
                 j.optDouble("fontScale", 1.0).toFloat().coerceIn(.85f, 1.35f), activeDraft.text, activeDraft.image, drafts,
-                j.optString("uiLanguage", "zh").takeIf { it in uiLanguages } ?: "system", SpeechOptions.from(j.optJSONObject("speech")))
+                j.str("uiLanguage", "zh").takeIf { it in uiLanguages } ?: "system", SpeechOptions.from(j.optJSONObject("speech")))
         }
     }
 }
-fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
+fun JSONArray.objects(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }
 
 data class SelectedContext(val entries: List<HistoryContext>, val trimmed: Boolean)
 fun selectContext(records: List<Record>, sessionId: String, policy: ContextPolicy, now: Long, charBudget: Int = 16000): SelectedContext {
     if (!policy.enabled) return SelectedContext(emptyList(), false)
-    val eligible = records.filter { it.request.sessionId == sessionId && it.request.createdAt <= now && !it.request.model.isDemo }
+    val eligible = records.filter { it.request.sessionId == sessionId && it.request.createdAt <= now && !it.request.model.isDemo && it.result.text.isNotBlank() }
         .filter { policy.mode == "count" || it.request.createdAt >= now - policy.minutes * 60_000L }
         .sortedBy { it.request.createdAt }
     val bounded = if (policy.mode == "time") eligible else eligible.takeLast(policy.count.coerceAtLeast(1))
     var length = 0
     val selected = mutableListOf<HistoryContext>()
     for (record in bounded.asReversed()) {
-        val source = record.result.recognized.ifBlank { record.request.source }
+        val source = if (record.request.image != null) record.result.recognized.ifBlank { record.request.source } else record.request.source
         val cost = source.length + record.result.text.length + 128
         if (length + cost > charBudget) break
         selected += HistoryContext(record.id, record.request.createdAt, source, record.result.text, record.request.preset.target)
@@ -200,7 +212,7 @@ fun selectContext(records: List<Record>, sessionId: String, policy: ContextPolic
 
 fun endpointUrl(value: String): String {
     val base = value.trim().trimEnd('/')
-    val uri = java.net.URI(base)
+    val uri = runCatching { java.net.URI(base) }.getOrElse { throw IllegalArgumentException("请填写有效的接口基础地址，不附带参数") }
     require(uri.scheme == "https" || (uri.scheme == "http" && uri.host in listOf("localhost", "127.0.0.1", "10.0.2.2"))) { "接口地址需要使用 HTTPS" }
     require(!uri.host.isNullOrBlank() && uri.rawQuery == null && uri.rawFragment == null && uri.rawUserInfo == null) { "请填写有效的接口基础地址，不附带参数" }
     return if (base.endsWith("/chat/completions")) base else "$base/chat/completions"

@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import android.util.Base64
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -50,10 +51,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var detailEnterFromComposer by mutableStateOf(false)
         private set
-    var deckRequest by mutableStateOf(0)
+    var deckRequest by mutableIntStateOf(0)
         private set
     val detailRecord get() = data.records.find { it.id == detailRecordId }
-    val detailLoading get() = busy && detailRequest?.createdAt == lastRequest?.createdAt
+    val detailLoading get() = busy && detailRequest === lastRequest
     val detailDirty get() = detailRecord?.let { it.request.source != detailInput.trim() || it.request.image != detailImage } ?: false
     private var translationJob: Job? = null
     private var saveDraftJob: Job? = null
@@ -80,7 +81,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     store.save(next)
                     if (removePaths.isNotEmpty()) {
                         val protected = withContext(Dispatchers.Main) {
-                            attachmentPaths(data) + listOfNotNull(lastRequest?.image.takeIf { busy })
+                            attachmentPaths(data) + listOfNotNull(
+                                lastRequest?.image.takeIf { busy || detailOpen },
+                                detailImage.takeIf { detailOpen },
+                                detailRequest?.image.takeIf { detailOpen }
+                            )
                         }
                         (removePaths - protected).forEach { File(it).delete() }
                     }
@@ -88,10 +93,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 catch (_: Exception) { withContext(Dispatchers.Main) { notice = "本地保存失败，请检查手机剩余空间。" } }
             }
         }
-        persist(data)
+        if (store.recoveryMessage == null) {
+            persist(data)
+            viewModelScope.launch(Dispatchers.IO) {
+                val snapshot = withContext(Dispatchers.Main) { data }
+                runCatching { store.cleanAttachments(snapshot) }
+            }
+        }
     }
 
     private fun persist(next: AppData, clean: Boolean = false) {
+        saveDraftJob?.cancel()
         val removed = if (clean) attachmentPaths(data) - attachmentPaths(next) else emptySet()
         data = next
         saveQueue.trySend(next to removed)
@@ -136,8 +148,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (detailRequest?.preset?.id == id) closeDetail()
         val remaining = data.presets.filterNot { it.id == id }
         if (workingPreset.id == id) workingPreset = remaining.first()
+        val selectedPreset = if (workingPreset.id == "new") {
+            data.selectedPreset.takeIf { cur -> remaining.any { it.id == cur } } ?: remaining.first().id
+        } else workingPreset.id
         val draft = if (data.selectedPreset == id) data.drafts[workingPreset.id] ?: PresetDraft() else PresetDraft(data.draft, data.draftImage)
-        persist(data.copy(presets = remaining, selectedPreset = workingPreset.id, records = data.records.filterNot { it.request.preset.id == id },
+        persist(data.copy(presets = remaining, selectedPreset = selectedPreset, records = data.records.filterNot { it.request.preset.id == id },
             drafts = data.drafts - id, draft = draft.text, draftImage = draft.image), clean = true)
     }
     fun favorites(values: List<String>) { persist(data.copy(favorites = values.distinct())) }
@@ -196,7 +211,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         persist(data.copy(sessions = sessions, records = data.records.filterNot { it.request.sessionId == id },
             selectedSession = if (sessionId == id) sessions.last().id else sessionId), clean = !busy)
     }
-    fun deleteRecord(id: String) { if (busy && activeRecordId == id) cancel(); if (detailRecordId == id) closeDetail(); persist(data.copy(records = data.records.filterNot { it.id == id }), clean = !busy) }
+    fun deleteRecord(id: String) { if (busy && activeRecordId == id) cancel(); if (detailRecordId == id) closeDetail(); persist(data.copy(records = data.records.filterNot { it.id == id }), clean = true) }
     fun reuseRecord(record: Record) {
         workingPreset = record.request.preset.copy(modelId = if (data.models.any { it.id == record.request.model.id }) record.request.model.id else "demo")
         persist(data.copy(draft = record.request.source, draftImage = record.request.image))
@@ -217,7 +232,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             finally { importingImage = false }
         }
     }
-    fun removeImage() { persist(data.copy(draftImage = null, drafts = data.drafts + (workingPreset.id to PresetDraft(data.draft))), clean = !busy) }
+    fun removeImage() {
+        val nextDrafts = if (workingPreset.id == "new") data.drafts else data.drafts + (workingPreset.id to PresetDraft(data.draft))
+        persist(data.copy(draftImage = null, drafts = nextDrafts), clean = true)
+    }
 
     fun keyFor(id: String): String = store.key(id)
     fun saveModel(model: ModelConfig, key: String): Boolean = try {
@@ -300,7 +318,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val key = if (snapshot.model.isDemo) "" else store.key(snapshot.model.id)
                 val imageData = if (snapshot.image != null && !snapshot.model.isDemo) withContext(Dispatchers.IO) {
-                    "data:image/jpeg;base64," + Base64.encodeToString(File(snapshot.image).readBytes(), Base64.NO_WRAP)
+                    val file = File(snapshot.image)
+                    check(file.exists()) { "图片读取失败" }
+                    "data:image/jpeg;base64," + Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
                 } else null
                 client.translateParallel(snapshot, key, imageData) { update ->
                     if (generation != requestGeneration || data.presets.none { it.id == snapshot.preset.id }) return@translateParallel
@@ -312,7 +332,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     val drafts = if (previous == null && ownerDraft?.text?.trim() == snapshot.source && ownerDraft.image == snapshot.image) data.drafts + (snapshot.preset.id to PresetDraft()) else data.drafts
                     val records = if (previous == null) data.records + record else data.records.map { if (it.id == recordId) record else it }
                     persist(data.copy(records = records, draft = if (clearDraft) "" else data.draft, draftImage = if (clearDraft) null else data.draftImage, drafts = drafts))
-                    if (detailRequest?.createdAt == snapshot.createdAt) detailRecordId = recordId
+                    if (detailRequest === snapshot) detailRecordId = recordId
                 }
             } catch (error: CancellationException) { throw error }
             catch (error: Exception) { if (generation == requestGeneration) lastError = error.message ?: "翻译失败，请重试" }

@@ -207,4 +207,24 @@ class StreamingTest {
             assertEquals("正常兼容", client.translate(snap(snap().model.copy(streamExtras = enabled)), "").text)
         }
     }
+
+    @Test fun sseHandlesNullRefusalAndMultipleThinkingBlocksAndEncodedKeyRedaction() {
+        val withNullRefusal = "data: {\"choices\":[{\"delta\":{\"content\":\"{\\\"translation\\\":\\\"你好\\\"}\",\"refusal\":null},\"finish_reason\":null}]}\n\n" + end
+        assertEquals("你好", readChatStream(Buffer().writeUtf8(withNullRefusal), "") {}.text)
+        assertEquals("", JSONObject().put("refusal", JSONObject.NULL).str("refusal"))
+
+        val json = StreamingJson()
+        assertNull(json.append("<think>first</think><think>{\"translation\":\"internal\"}"))
+        assertNull(json.append("</think>"))
+        assertEquals("final", json.append("{\"translation\":\"final\"}")!!.text)
+
+        val err = runCatching { readChatStream(Buffer().writeUtf8("data: {\"error\":{\"message\":\"token=a%2Bb\"}}\n\n"), "a+b") {} }.exceptionOrNull()!!
+        assertFalse(err.message!!.contains("a%2Bb"))
+
+        val filtered = runCatching {
+            readChatStream(Buffer().writeUtf8(frame("{\"translation\":\"你好\"}") + "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"content_filter\"}]}\n\n"), "") {}
+        }.exceptionOrNull()!!
+        assertTrue(filtered.message!!.contains("安全策略"))
+        assertTrue(localMessage(filtered.message!!, "en").contains("safety") || localMessage(filtered.message!!, "en").contains("filtered"))
+    }
 }

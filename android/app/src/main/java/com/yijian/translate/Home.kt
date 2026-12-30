@@ -54,9 +54,6 @@ val PresetPosition = SemanticsPropertyKey<Float>("presetPosition")
     val initial = vm.data.presets.indexOfFirst { it.id == vm.workingPreset.id }.let { if (it < 0) vm.data.presets.size else it }
     val pager = rememberPagerState(initialPage = initial) { vm.data.presets.size + 1 }
     val lists = (vm.data.presets.map { it.id } + "new").map { id -> key(id) { rememberLazyListState() } }
-    val position = pager.currentPage + pager.currentPageOffsetFraction
-    val nearest = position.roundToInt().coerceIn(lists.indices)
-    val list = lists[nearest]
     val revision = remember(vm.data.records) { vm.data.records.hashCode() }
     LaunchedEffect(pager) {
         var moving = false
@@ -76,7 +73,11 @@ val PresetPosition = SemanticsPropertyKey<Float>("presetPosition")
     }
     fun presetAt(page: Int) = vm.data.presets.getOrNull(page) ?: vm.workingPreset.copy(id = "new", name = "", instruction = "")
     fun openMenu(name: String) { focus.clearFocus(); keyboard?.hide(); menu = name }
-    FrostedPage(list.firstVisibleItemIndex * 100000 + list.firstVisibleItemScrollOffset + (position * 1000).roundToInt(), revision, header = {
+    FrostedPage({
+        val position = pager.currentPage + pager.currentPageOffsetFraction
+        val list = lists[position.roundToInt().coerceIn(lists.indices)]
+        list.firstVisibleItemIndex * 100000 + list.firstVisibleItemScrollOffset + (position * 1000).roundToInt()
+    }, revision, header = {
         Row(Modifier.fillMaxWidth().heightIn(min = 78.dp).padding(horizontal = 21.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             BrandMark(Modifier.size(39.dp))
             Column(Modifier.weight(1f).padding(start = 9.dp)) {

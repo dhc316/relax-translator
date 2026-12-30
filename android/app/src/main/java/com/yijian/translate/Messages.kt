@@ -65,7 +65,12 @@ private val messages = mapOf(
     "翻译未完成：" to ("Translation failed: " to "翻訳失敗："),
     "额外内容：" to ("Extras: " to "追加情報："),
     "流式请求失败：" to ("Stream failed: " to "ストリームエラー："),
-    "这条旧记录的回复结构不完整，请重新翻译。" to ("Incomplete old entry. Translate again." to "過去の履歴が不完全です。再翻訳してください。")
+    "这条旧记录的回复结构不完整，请重新翻译。" to ("Incomplete old entry. Translate again." to "過去の履歴が不完全です。再翻訳してください。"),
+    "模型输出被安全策略拦截，请调整输入后重试。" to ("Output blocked by safety filter. Try different input." to "安全フィルターにより出力が制限されました。入力を変えてお試しください。"),
+    "模型输出被安全策略拦截，已收到的完整内容已保留。" to ("Output filtered. Received content kept." to "出力が制限されました。受信済みの内容は保持されます。"),
+    "模型生成中途中断，请重试。" to ("Generation interrupted. Try again." to "生成が途中で中断されました。再試行してください。"),
+    "模型生成中途中断，已收到的完整内容已保留。" to ("Generation interrupted. Received content kept." to "生成が中断されました。受信済みの内容は保持されます。"),
+    "模型返回了工具调用而非译文，请更换或调整模型。" to ("Model returned a tool call instead of a translation." to "訳文ではなくツール呼び出しが返されました。モデル設定をご確認ください。")
 )
 
 fun localMessage(value: String, language: String): String {

@@ -17,5 +17,5 @@ $env:TMP = $env:TEMP
 New-Item -ItemType Directory -Path (Join-Path $env:LOCALAPPDATA 'Temp\avd\running') -Force | Out-Null
 $emulator = Join-Path $shortRoot '.local\emulator35\emulator\emulator.exe'
 if (!(Test-Path -LiteralPath $emulator)) { $emulator = Join-Path $env:ANDROID_HOME 'emulator\emulator.exe' }
-if (!(Test-Path -LiteralPath $emulator)) { throw '先运行 tools/setup-sdk.ps1 -WithEmulator。' }
+if (!(Test-Path -LiteralPath $emulator)) { throw 'Run tools/setup-sdk.ps1 -WithEmulator first.' }
 & $emulator -avd $Avd -port $Port -no-window -no-audio -no-boot-anim -no-snapshot -gpu host -feature -Vulkan -memory 2048 -cores 2 -no-metrics -grpc ($Port + 3000) -grpc-use-jwt

@@ -60,4 +60,4 @@ Open `android/` in Android Studio with Android SDK 35 and JDK 17+ (tested with 2
 ./build.ps1 -Tasks @('assembleDebug','testDebugUnitTest','lintDebug')
 ```
 
-Tools live in `.local/`. Debug APK: `android/app/build/outputs/apk/debug/app-debug.apk`. The official signing key is not included. A local debug build cannot update the official APK in place. For the 1.3.0 validation details see [the report](artifacts/v1.3.0/verification.json).
+Tools live in `.local/`. Debug APK: `android/app/build/outputs/apk/debug/app-debug.apk`. The official signing key is not included. A local debug build cannot update the official APK in place. For the 1.3.1 validation details see [the report](artifacts/v1.3.1/verification.json).

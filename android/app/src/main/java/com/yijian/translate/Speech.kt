@@ -9,7 +9,8 @@ import android.speech.tts.Voice
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 
-class SpeechController(context: Context, private val ui: UiStrings, private val notify: (String) -> Unit) {
+class SpeechController(context: Context, private val uiProvider: () -> UiStrings, private val notify: (String) -> Unit) {
+    private val ui get() = uiProvider()
     private val main = Handler(Looper.getMainLooper())
     private var closed = false
     private var lastId: String? = null
@@ -29,13 +30,18 @@ class SpeechController(context: Context, private val ui: UiStrings, private val 
             !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
         }.sortedWith(compareBy({ it.locale.toLanguageTag() }, { it.name })) }.getOrDefault(emptyList())
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(id: String?) = Unit
-            override fun onDone(id: String?) { main.post { if (!closed && id == lastId) { speaking = false; lastId = null } } }
-            @Deprecated("Platform callback") override fun onError(id: String?) {
+            private fun handleError(id: String?) {
                 main.post { if (!closed && id != null && id.substringBefore(':') == lastId?.substringBefore(':')) {
                     stop(); notify(ui(R.string.tts_error))
                 } }
             }
+            override fun onStart(id: String?) = Unit
+            override fun onDone(id: String?) { main.post { if (!closed && id == lastId) { speaking = false; lastId = null } } }
+            override fun onStop(id: String?, interrupted: Boolean) {
+                main.post { if (!closed && id != null && id.substringBefore(':') == lastId?.substringBefore(':')) { speaking = false; lastId = null } }
+            }
+            override fun onError(id: String?, errorCode: Int) = handleError(id)
+            @Deprecated("Platform callback") override fun onError(id: String?) = handleError(id)
         })
     }
 
@@ -61,15 +67,15 @@ class SpeechController(context: Context, private val ui: UiStrings, private val 
             }
         }
     }
-    fun stop() { lastId = null; speaking = false; engine.stop() }
-    fun close() { closed = true; stop(); engine.shutdown() }
+    fun stop() { lastId = null; speaking = false; runCatching { engine.stop() } }
+    fun close() { closed = true; stop(); runCatching { engine.shutdown() } }
 }
 
 @Composable fun rememberSpeech(notify: (String) -> Unit): SpeechController {
     val context = LocalContext.current
-    val ui = LocalUi.current
+    val currentUi by rememberUpdatedState(LocalUi.current)
     val currentNotify by rememberUpdatedState(notify)
-    val controller = remember(context, ui) { SpeechController(context, ui) { currentNotify(it) } }
+    val controller = remember(context) { SpeechController(context, { currentUi }) { currentNotify(it) } }
     DisposableEffect(controller) { onDispose { controller.close() } }
     return controller
 }

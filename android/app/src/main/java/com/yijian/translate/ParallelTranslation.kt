@@ -36,7 +36,9 @@ suspend fun TranslationClient.translateParallel(snapshot: RequestSnapshot, key: 
         val partial = streamed
         val text = partial?.text?.takeIf(String::isNotBlank) ?: fast?.text ?: return null
         // A target reading must never be attached to a different translation from A.
-        return partial?.copy(text = text, targetReading = if (partial.text.isNotBlank()) partial.targetReading else Reading()) ?: fast
+        val warning = if (partial?.text?.isNotBlank() == true) partial.warning
+            else listOf(fast?.warning.orEmpty(), partial?.warning.orEmpty()).filter(String::isNotBlank).distinct().joinToString("\n")
+        return partial?.copy(text = text, warning = warning, targetReading = if (partial.text.isNotBlank()) partial.targetReading else Reading()) ?: fast
     }
     fun publish() { best()?.let { onUpdate(TranslationUpdate(it, if (fullError != null) "failed" else if (streamed != null) "streaming" else "pending", fullError?.message.orEmpty())) } }
     try {

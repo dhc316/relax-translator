@@ -10,7 +10,7 @@ data class Reading(val language: String = "", val phonetic: String = "", val kan
             val obj = value.asObject()
             return if (obj != null) Reading(obj.text("language", "language_code").ifBlank { fallback },
                 obj.text("phonetic", "ipa", "pinyin", "pronunciation", "reading", "annotation", "注音"),
-                obj.text("kana", "hiragana", "furigana", "假名"), obj.text("romaji", "romanization", "romanisaton", "罗马字"), obj.text("notes", "说明"))
+                obj.text("kana", "hiragana", "furigana", "假名"), obj.text("romaji", "romanization", "romanisation", "romanisaton", "罗马字"), obj.text("notes", "说明"))
             else Reading(fallback, displayValue(value))
         }
     }
